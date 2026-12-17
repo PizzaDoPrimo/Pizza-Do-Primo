@@ -35,12 +35,25 @@ button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .chk input{width:auto}
 #msg{color:var(--bad);font-size:14px;margin:6px 0}
 .big{font-size:22px;font-weight:700}
+.ped{border-top:1px solid var(--bd);padding:10px 0}
+.ped:first-child{border-top:0}
+.ped small{color:var(--mut);display:block}
+.ped .row button{margin-top:8px}
+button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 </style>
 </head>
 <body>
 <main>
 <h1>🍕 Caixa · Pizza do Primo</h1>
 <div id="msg"></div>
+<div class="card" id="cardLogin" style="display:none">
+  <h2>Entrar</h2>
+  <label for="em">E-mail</label><input id="em" type="email" autocapitalize="off" autocorrect="off" autocomplete="username">
+  <label for="sn">Senha</label><input id="sn" type="password" autocomplete="current-password">
+  <button id="entrar">Entrar</button>
+</div>
+<div id="app" style="display:none">
+<button id="sair" class="sec" style="width:auto;padding:6px 12px;margin:0 0 10px;font-size:13px">Sair</button>
 <div class="card">
   <div class="row">
     <div><label for="dia">Dia</label><input type="date" id="dia"></div>
@@ -48,6 +61,11 @@ button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
   </div>
   <label for="cod">Código da pizzaria (o mesmo nos dois celulares)</label>
   <input id="cod" placeholder="Ex.: primo-7k3x9" autocapitalize="off" autocorrect="off">
+</div>
+
+<div class="card" id="cardPed" style="display:none">
+  <h2>Pedidos novos do cardápio</h2>
+  <div id="peds"></div>
 </div>
 
 <div class="card">
@@ -92,10 +110,13 @@ button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
   <button id="fechar">Salvar fechamento</button>
   <p id="fstat" style="color:var(--mut);font-size:13px;margin:8px 0 0"></p>
 </div>
+</div>
 </main>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script>
+/* COLE AQUI a configuração do seu projeto Firebase (veja o passo a passo) */
 const FIREBASE_CONFIG={
   apiKey:"AIzaSyCcMVohTfzeBNAvjf5NGlAQbAJmB5Fnobw",
   authDomain:"pizza-do-primo.firebaseapp.com",
@@ -109,12 +130,12 @@ const brl=n=>(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const num=s=>{const n=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isNaN(n)?null:n};
 const pad=n=>String(n).padStart(2,'0');
 const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
-let db=null,base='',dia=hoje(),items=[],fech=null,tipo='entrada',unsubs=[],delId=null;
+let logado=false,unsubPeds=null,db=null,base='',dia=hoje(),items=[],fech=null,tipo='entrada',unsubs=[],delId=null;
 const msg=t=>{$('msg').textContent=t||''};
 try{$('nome').value=localStorage.getItem('nome')||'';$('cod').value=localStorage.getItem('cod')||''}catch(e){}
 $('nome').addEventListener('input',()=>{try{localStorage.setItem('nome',$('nome').value)}catch(e){}});
 $('dia').value=dia;
-$('cod').addEventListener('change',()=>{try{localStorage.setItem('cod',$('cod').value.trim())}catch(e){}if(db)subscribe()});
+$('cod').addEventListener('change',()=>{try{localStorage.setItem('cod',$('cod').value.trim())}catch(e){}if(db&&logado)subscribe()});
 $('dia').addEventListener('change',()=>{if(!$('dia').value)return;dia=$('dia').value;delId=null;subscribe()});
 
 document.querySelectorAll('#tipos button').forEach(b=>b.addEventListener('click',()=>{
@@ -223,13 +244,71 @@ function subscribe(){
   },e=>msg('Erro ao carregar: '+(e.message||e.code))));
 }
 
+
+let peds=[];
+function renderPeds(){
+  const box=$('peds');box.textContent='';
+  $('cardPed').style.display=peds.length?'block':'none';
+  document.title=(peds.length?'('+peds.length+') ':'')+'Caixa · Pizza do Primo';
+  for(const p of peds){
+    const d=document.createElement('div');d.className='ped';
+    const t=document.createElement('div');t.style.fontWeight='700';
+    t.textContent=(p.nome||'Cliente')+' · '+brl(p.total)+' · '+(p.pagamento||'');
+    const s=document.createElement('small');
+    s.textContent=(p.itens||[]).join(' · ');
+    const h=document.createElement('small');
+    const dt=new Date(p.t||Date.now());
+    h.textContent=pad(dt.getHours())+':'+pad(dt.getMinutes())+(p.troco?' · troco para '+p.troco:'');
+    const ex=[];
+    if(p.end){const e=document.createElement('small');e.textContent='Endereço: '+p.end;ex.push(e)}
+    if(p.obs){const o=document.createElement('small');o.textContent='Obs: '+p.obs;ex.push(o)}
+    const r=document.createElement('div');r.className='row';
+    const ok=document.createElement('button');ok.textContent='Confirmar';
+    const no=document.createElement('button');no.textContent='Recusar';no.className='sec';
+    ok.addEventListener('click',()=>confirmar(p));
+    no.addEventListener('click',()=>recusar(p));
+    r.append(ok,no);d.append(t,s,h,...ex,r);box.appendChild(d);
+  }
+}
+async function confirmar(p){
+  if(!base)return msg('Digite o código da pizzaria antes de confirmar um pedido.');
+  const f=/pix/i.test(p.pagamento||'')?'Pix':/cart/i.test(p.pagamento||'')?'Cartão':/dinheiro/i.test(p.pagamento||'')?'Dinheiro':'App/iFood';
+  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido do cardápio: '+(p.nome||'cliente'),forma:f,por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
+  try{
+    const b=db.batch();
+    b.set(db.collection(base+'/lancamentos').doc('pedido_'+p.id),lan);
+    b.update(db.collection('pedidos_publicos').doc(p.id),{status:'confirmado'});
+    await b.commit();msg('');
+  }catch(e){msg('Não consegui confirmar: '+(e.message||e.code))}
+}
+async function recusar(p){
+  try{await db.collection('pedidos_publicos').doc(p.id).update({status:'recusado'})}
+  catch(e){msg('Não consegui recusar: '+(e.message||e.code))}
+}
+function subscribePeds(){
+  unsubPeds=db.collection('pedidos_publicos').where('status','==','novo').onSnapshot(s=>{
+    peds=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.t-b.t);renderPeds();
+  },e=>msg('Erro ao carregar pedidos: '+(e.message||e.code)));
+}
+
 (function(){
   try{
-    if(FIREBASE_CONFIG.apiKey==='COLE_AQUI'){msg('Falta colar a configuração do Firebase no arquivo.');$('lista').textContent='';return}
     firebase.initializeApp(FIREBASE_CONFIG);
     db=firebase.firestore();
   }catch(e){msg('Erro ao iniciar: '+e.message);$('lista').textContent='';return}
-  subscribe();
+  const auth=firebase.auth();
+  $('entrar').addEventListener('click',async()=>{
+    msg('');
+    try{await auth.signInWithEmailAndPassword($('em').value.trim(),$('sn').value)}
+    catch(e){msg('Não consegui entrar. Confira o e-mail e a senha.')}
+  });
+  $('sair').addEventListener('click',()=>auth.signOut());
+  auth.onAuthStateChanged(u=>{
+    $('cardLogin').style.display=u?'none':'block';
+    $('app').style.display=u?'block':'none';
+    if(u&&!logado){logado=true;msg('');subscribePeds();subscribe()}
+    if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();items=[];peds=[];render();renderPeds()}
+  });
 })();
 </script>
 </body>

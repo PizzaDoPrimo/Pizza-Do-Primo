@@ -120,7 +120,17 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
   </div>
 </div>
 
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script>
+const FIREBASE_CONFIG={
+  apiKey:"AIzaSyCcMVohTfzeBNAvjf5NGlAQbAJmB5Fnobw",
+  authDomain:"pizza-do-primo.firebaseapp.com",
+  projectId:"pizza-do-primo",
+  storageBucket:"pizza-do-primo.firebasestorage.app",
+  messagingSenderId:"765126170421",
+  appId:"1:765126170421:web:fa3b82d9624e68330f9e7c"
+};
 const FONE="5563991125915";
 const MENU=[
 [1,"Calabresa",70,"Molho de tomate, mussarela, calabresa fatiada, cebola, azeitonas, orégano."],
@@ -189,6 +199,38 @@ function renderCart(){
   </div>`).join(""):"<p>Seu pedido está vazio.</p>";
   $("#total").textContent=R(cart.reduce((s,c)=>s+sub(c),0));
 }
+
+const totalCart=()=>cart.reduce((s,c)=>s+sub(c),0);
+async function enviar(btn){
+  const itens=cart.map(c=>`${c.qtd}x ${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"} – ${R(sub(c))}`);
+  const total=totalCart();
+  const nome=$("#nome").value.trim().slice(0,80),end=$("#end").value.trim().slice(0,200),
+        pag=$("#pag").value,troco=(pag==="Dinheiro"?$("#troco").value.trim():"").slice(0,40),obs=$("#obs").value.trim().slice(0,300);
+  let m="Olá! Quero fazer um pedido:\n\n";
+  itens.forEach(x=>{m+="• "+x+"\n"});
+  m+="\nTotal: "+R(total);
+  if(nome)m+="\nNome: "+nome;
+  if(end)m+="\nEndereço: "+end;
+  m+="\nPagamento: "+pag+(troco?" (troco para "+troco+")":"");
+  if(obs)m+="\nObservações: "+obs;
+  const wa="https://wa.me/"+FONE+"?text="+encodeURIComponent(m);
+  btn.disabled=true;btn.textContent="Enviando…";
+  let ok=false;
+  try{
+    if(!window.firebase)throw new Error("sem firebase");
+    if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
+    const db=firebase.firestore();
+    const ped={nome,end,itens,total,pagamento:pag,troco,obs,status:"novo",t:Date.now()};
+    await Promise.race([db.collection("pedidos_publicos").add(ped),new Promise((_,rej)=>setTimeout(()=>rej(new Error("tempo")),8000))]);
+    ok=true;
+  }catch(e){ok=false}
+  if(ok){cart=[];updateBar()}
+  document.querySelector("#sheet>div").innerHTML=
+    '<h2 style="font-size:24px">'+(ok?"Pedido enviado! ✅":"Quase lá")+'</h2>'+
+    '<p>'+(ok?"Seu pedido chegou na pizzaria. Toque abaixo para avisar também pelo WhatsApp.":"Não conseguimos enviar direto. Toque abaixo para mandar o pedido pelo WhatsApp.")+'</p>'+
+    '<a class="btn" style="display:block;text-align:center;text-decoration:none" href="'+wa+'" target="_blank" rel="noopener">'+(ok?"Avisar no WhatsApp":"Enviar pelo WhatsApp")+'</a>'+
+    '<button class="btn red" id="novo" style="width:100%;margin-top:10px">Fazer outro pedido</button>';
+}
 document.addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t)return;
   if(t.closest("#modo")){modo=t.dataset.m;halves=[];document.querySelectorAll("#modo button").forEach(b=>b.setAttribute("aria-pressed",b===t));render()}
@@ -218,18 +260,12 @@ document.addEventListener("click",e=>{
     if(c.qtd<1)cart.splice(+t.dataset.i,1);
     renderCart();updateBar();
   }
+  else if(t.id==="novo"){location.reload()}
   else if(t.id==="send"){
     if(!cart.length)return;
     if(!$("#pag").value){$("#err").hidden=false;$("#pag").focus();return}
     $("#err").hidden=true;
-    let m="Olá! Quero fazer um pedido:\n\n";
-    cart.forEach(c=>{m+=`• ${c.qtd}x ${c.label} ${c.sem?"":" ("+tamNome(c.tam)+")"} – ${R(sub(c))}\n`});
-    m+=`\nTotal: ${R(cart.reduce((s,c)=>s+sub(c),0))}`;
-    if($("#nome").value.trim())m+=`\nNome: ${$("#nome").value.trim()}`;
-    if($("#end").value.trim())m+=`\nEndereço: ${$("#end").value.trim()}`;
-    m+="\nPagamento: "+$("#pag").value+($("#pag").value==="Dinheiro"&&$("#troco").value.trim()?" (troco para "+$("#troco").value.trim()+")":"");
-    if($("#obs").value.trim())m+="\nObservações: "+$("#obs").value.trim();
-    window.open("https://wa.me/"+FONE+"?text="+encodeURIComponent(m),"_blank");
+    enviar(t);
   }
 });
 document.addEventListener("change",e=>{
