@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Caixa · Pizza do Primo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#faf6f0;--card:#fff;--tx:#2a1f18;--mut:#7a6a5e;--bd:#e7ddd0;--ac:#c8381e;--ok:#1f8a4c;--bad:#c8381e;--warn:#b7791f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1511;--card:#271e18;--tx:#f3e9df;--mut:#a89686;--bd:#3a2e26;--ac:#ee6a4d;--ok:#4cc27d;--bad:#ee6a4d;--warn:#e0a94a}}
+:root[data-theme="dark"]{--bg:#1b1511;--card:#271e18;--tx:#f3e9df;--mut:#a89686;--bd:#3a2e26;--ac:#ee6a4d;--ok:#4cc27d;--bad:#ee6a4d;--warn:#e0a94a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:4px 0 12px}
+h2{font-size:15px;margin:0 0 10px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1;min-width:0}
+input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}
+button{font:inherit;border:0;border-radius:10px;padding:12px;background:var(--ac);color:#fff;font-weight:600;width:100%;margin-top:10px}
+button.ghost{background:var(--bg);color:var(--tx);border:1px solid var(--bd);margin:0;padding:10px}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.k{background:var(--bg);border-radius:10px;padding:10px}
+.k small{display:block;color:var(--mut);font-size:12px}
+.k b{font-size:18px}
+.ent{color:var(--ok)}.sai{color:var(--bad)}.per{color:var(--warn)}
+.it{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--bd)}
+.it:first-child{border-top:0}
+.it small{color:var(--mut);display:block}
+.it .v{text-align:right;white-space:nowrap}
+.del{background:none;color:var(--mut);padding:2px 0;margin:0;width:auto;font-weight:400;font-size:12px}
+.chk{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px}
+.chk input{width:auto}
+#msg{color:var(--bad);font-size:14px;margin:6px 0}
+.big{font-size:22px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>🍕 Caixa · Pizza do Primo</h1>
+<div id="msg"></div>
+<div class="card">
+  <div class="row">
+    <div><label for="dia">Dia</label><input type="date" id="dia"></div>
+    <div><label for="nome">Seu nome</label><input id="nome" placeholder="Ex.: Primo"></div>
+  </div>
+  <label for="cod">Código da pizzaria (o mesmo nos dois celulares)</label>
+  <input id="cod" placeholder="Ex.: primo-7k3x9" autocapitalize="off" autocorrect="off">
+</div>
+
+<div class="card">
+  <div class="grid">
+    <div class="k"><small>Entradas</small><b class="ent" id="sEnt">R$ 0,00</b></div>
+    <div class="k"><small>Saídas</small><b class="sai" id="sSai">R$ 0,00</b></div>
+    <div class="k"><small>Perdas</small><b class="per" id="sPer">R$ 0,00</b></div>
+    <div class="k"><small>Saldo do dia</small><b id="sSal">R$ 0,00</b></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Novo lançamento</h2>
+  <div class="row" id="tipos">
+    <button class="ghost on" data-t="entrada">Entrada</button>
+    <button class="ghost" data-t="saida">Saída</button>
+    <button class="ghost" data-t="perda">Perda</button>
+  </div>
+  <label for="valor">Valor (R$)</label>
+  <input id="valor" inputmode="decimal" placeholder="0,00">
+  <label for="desc" id="lDesc">Descrição</label>
+  <input id="desc" placeholder="Ex.: vendas da noite">
+  <div id="fEnt"><label for="forma">Forma de pagamento</label>
+    <select id="forma"><option>Dinheiro</option><option>Pix</option><option>Cartão</option><option>App/iFood</option></select></div>
+  <label class="chk" id="fSai" style="display:none"><input type="checkbox" id="doCaixa" checked> Saiu do dinheiro do caixa</label>
+  <button id="add">Lançar</button>
+</div>
+
+<div class="card">
+  <h2>Lançamentos do dia</h2>
+  <div id="lista"><small>Carregando…</small></div>
+</div>
+
+<div class="card">
+  <h2>Fechar caixa</h2>
+  <div class="row">
+    <div><label for="fundo">Troco inicial (R$)</label><input id="fundo" inputmode="decimal" placeholder="0,00"></div>
+    <div><label for="contado">Dinheiro contado (R$)</label><input id="contado" inputmode="decimal" placeholder="0,00"></div>
+  </div>
+  <p style="margin:12px 0 4px">Esperado em dinheiro: <b id="esp">R$ 0,00</b></p>
+  <p style="margin:0">Diferença: <span class="big" id="dif">—</span></p>
+  <button id="fechar">Salvar fechamento</button>
+  <p id="fstat" style="color:var(--mut);font-size:13px;margin:8px 0 0"></p>
+</div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script>
+const FIREBASE_CONFIG={
+  apiKey:"AIzaSyCcMVohTfzeBNAvjf5NGlAQbAJmB5Fnobw",
+  authDomain:"pizza-do-primo.firebaseapp.com",
+  projectId:"pizza-do-primo",
+  storageBucket:"pizza-do-primo.firebasestorage.app",
+  messagingSenderId:"765126170421",
+  appId:"1:765126170421:web:fa3b82d9624e68330f9e7c"
+};
+const $=id=>document.getElementById(id);
+const brl=n=>(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num=s=>{const n=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isNaN(n)?null:n};
+const pad=n=>String(n).padStart(2,'0');
+const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+let db=null,base='',dia=hoje(),items=[],fech=null,tipo='entrada',unsubs=[],delId=null;
+const msg=t=>{$('msg').textContent=t||''};
+try{$('nome').value=localStorage.getItem('nome')||'';$('cod').value=localStorage.getItem('cod')||''}catch(e){}
+$('nome').addEventListener('input',()=>{try{localStorage.setItem('nome',$('nome').value)}catch(e){}});
+$('dia').value=dia;
+$('cod').addEventListener('change',()=>{try{localStorage.setItem('cod',$('cod').value.trim())}catch(e){}if(db)subscribe()});
+$('dia').addEventListener('change',()=>{if(!$('dia').value)return;dia=$('dia').value;delId=null;subscribe()});
+
+document.querySelectorAll('#tipos button').forEach(b=>b.addEventListener('click',()=>{
+  tipo=b.dataset.t;
+  document.querySelectorAll('#tipos button').forEach(x=>x.classList.toggle('on',x===b));
+  $('fEnt').style.display=tipo==='entrada'?'':'none';
+  $('fSai').style.display=tipo==='saida'?'flex':'none';
+  $('desc').placeholder=tipo==='entrada'?'Ex.: vendas da noite':tipo==='saida'?'Ex.: gás, queijo, motoboy':'Ex.: pizza queimada, massa vencida';
+}));
+
+$('add').addEventListener('click',async()=>{
+  if(!db)return msg('Sem conexão com o banco de dados.');
+  const v=num($('valor').value);
+  if(v===null||v<=0)return msg('Digite um valor válido.');
+  msg('');
+  const o={dia,tipo,valor:v,desc:$('desc').value.trim(),por:$('nome').value.trim()||'—',t:Date.now()};
+  if(tipo==='entrada')o.forma=$('forma').value;
+  if(tipo==='saida')o.doCaixa=$('doCaixa').checked;
+  try{await db.collection(base+'/lancamentos').add(o);$('valor').value='';$('desc').value=''}
+  catch(e){msg('Não consegui salvar: '+(e.message||e.code)+'. Confira se você tem permissão de edição.')}
+});
+
+function calc(){
+  let ent=0,sai=0,per=0,entDin=0,saiCx=0;
+  for(const i of items){
+    if(i.tipo==='entrada'){ent+=i.valor;if(i.forma==='Dinheiro')entDin+=i.valor}
+    else if(i.tipo==='saida'){sai+=i.valor;if(i.doCaixa)saiCx+=i.valor}
+    else per+=i.valor;
+  }
+  return{ent,sai,per,entDin,saiCx};
+}
+
+function render(){
+  const c=calc();
+  $('sEnt').textContent=brl(c.ent);$('sSai').textContent=brl(c.sai);$('sPer').textContent=brl(c.per);
+  const sal=c.ent-c.sai;$('sSal').textContent=brl(sal);$('sSal').className=sal>=0?'ent':'sai';
+  const L=$('lista');L.textContent='';
+  if(!items.length){const s=document.createElement('small');s.textContent='Nada lançado neste dia.';L.appendChild(s)}
+  for(const i of items){
+    const r=document.createElement('div');r.className='it';
+    const a=document.createElement('div');
+    const t=document.createElement('div');
+    t.textContent=(i.tipo==='entrada'?'Entrada':i.tipo==='saida'?'Saída':'Perda')+(i.desc?' · '+i.desc:'');
+    const s=document.createElement('small');
+    s.textContent=[i.forma,i.tipo==='saida'?(i.doCaixa?'do caixa':'fora do caixa'):'',i.por].filter(Boolean).join(' · ');
+    a.append(t,s);
+    const b=document.createElement('div');b.className='v';
+    const v=document.createElement('div');v.textContent=(i.tipo==='entrada'?'+ ':'− ')+brl(i.valor);
+    v.className=i.tipo==='entrada'?'ent':i.tipo==='saida'?'sai':'per';
+    const d=document.createElement('button');d.className='del';
+    d.textContent=delId===i.id?'Confirmar apagar?':'apagar';
+    d.addEventListener('click',async()=>{
+      if(delId!==i.id){delId=i.id;render();return}
+      delId=null;
+      try{await db.collection(base+'/lancamentos').doc(i.id).delete()}catch(e){msg('Não consegui apagar: '+(e.message||e.code))}
+    });
+    b.append(v,d);r.append(a,b);L.appendChild(r);
+  }
+  renderFech();
+}
+
+function renderFech(){
+  const c=calc();
+  const fundo=num($('fundo').value)||0;
+  const esp=fundo+c.entDin-c.saiCx;
+  $('esp').textContent=brl(esp);
+  const cont=num($('contado').value);
+  const dif=$('dif');
+  if(cont===null){dif.textContent='—';dif.className='big'}
+  else{const d=cont-esp;dif.textContent=(d>0?'+ ':d<0?'− ':'')+brl(Math.abs(d));dif.className='big '+(Math.abs(d)<0.005?'ent':d>0?'per':'sai')}
+  $('fstat').textContent=fech?('Fechado por '+(fech.por||'—')+'. Você pode corrigir e salvar de novo.'):'Caixa ainda não fechado neste dia.';
+}
+$('fundo').addEventListener('input',renderFech);
+$('contado').addEventListener('input',renderFech);
+
+$('fechar').addEventListener('click',async()=>{
+  if(!db)return msg('Sem conexão com o banco de dados.');
+  const cont=num($('contado').value);
+  if(cont===null)return msg('Digite o dinheiro contado.');
+  msg('');
+  const c=calc(),fundo=num($('fundo').value)||0,esp=fundo+c.entDin-c.saiCx;
+  const o={dia,fundo,contado:cont,esperado:esp,dif:cont-esp,ent:c.ent,sai:c.sai,per:c.per,por:$('nome').value.trim()||'—',t:Date.now()};
+  try{await db.doc(base+'/fechamentos/'+dia).set(o)}
+  catch(e){msg('Não consegui salvar: '+(e.message||e.code))}
+});
+
+function subscribe(){
+  unsubs.forEach(u=>u());unsubs=[];items=[];fech=null;
+  const cod=$('cod').value.trim().toLowerCase().replace(/[^a-z0-9-]/g,'');
+  if(cod.length<6){msg('Digite um código da pizzaria com pelo menos 6 letras/números (o mesmo nos dois celulares).');$('lista').textContent='';render();return}
+  base='lojas/'+cod;
+  $('fundo').value='';$('contado').value='';render();
+  let filled=false;
+  const to=setTimeout(()=>{if(!items.length&&$('lista').textContent==='Carregando…')msg('Demorando para carregar…')},10000);
+  unsubs.push(db.collection(base+'/lancamentos').where('dia','==',dia).onSnapshot(s=>{
+    clearTimeout(to);msg('');
+    items=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.t-a.t);render();
+  },e=>msg('Erro ao carregar: '+(e.message||e.code))));
+  unsubs.push(db.doc(base+'/fechamentos/'+dia).onSnapshot(s=>{
+    fech=s.exists?s.data():null;
+    if(fech&&!filled&&document.activeElement!==$('fundo')&&document.activeElement!==$('contado')){
+      $('fundo').value=String(fech.fundo||0).replace('.',',');
+      $('contado').value=String(fech.contado).replace('.',',');filled=true;
+    }
+    renderFech();
+  },e=>msg('Erro ao carregar: '+(e.message||e.code))));
+}
+
+(function(){
+  try{
+    if(FIREBASE_CONFIG.apiKey==='COLE_AQUI'){msg('Falta colar a configuração do Firebase no arquivo.');$('lista').textContent='';return}
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db=firebase.firestore();
+  }catch(e){msg('Erro ao iniciar: '+e.message);$('lista').textContent='';return}
+  subscribe();
+})();
+</script>
+</body>
+</html>
