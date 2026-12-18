@@ -306,6 +306,7 @@ function blocoPed(p,acoes){
   d.appendChild(t);
   const dt=new Date(p.t||Date.now());
   const linhas=[
+    p.tipo==='mesa'?'🍽️ MESA · '+p.pessoas+(Number(p.pessoas)===1?' pessoa':' pessoas'):(p.tipo==='entrega'?'🛵 Entrega':''),
     (p.itens||[]).join(' · '),
     'Pagamento: '+(p.pagamento||'—')+(p.troco?' (troco para '+p.troco+')':''),
     p.fone?'Telefone: '+p.fone:'',

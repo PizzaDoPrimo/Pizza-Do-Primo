@@ -124,8 +124,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
     </div>
     <div id="items"></div>
     <div class="tot"><span>Total</span><span id="total"></span></div>
+    <div class="seg" id="tipoPed" role="group" aria-label="Como você quer receber">
+      <button data-tp="entrega" aria-pressed="true">Entrega</button>
+      <button data-tp="mesa" aria-pressed="false">Mesa</button>
+    </div>
     <input class="field" id="nome" placeholder="Seu nome" autocomplete="name">
     <input class="field" id="end" placeholder="Endereço de entrega" autocomplete="street-address">
+    <input class="field" id="pessoas" type="number" inputmode="numeric" min="1" max="50" placeholder="Quantidade de pessoas na mesa" hidden>
     <input class="field" id="fone" type="tel" inputmode="tel" placeholder="Seu telefone (WhatsApp)" autocomplete="tel">
     <select class="field" id="pag" aria-label="Forma de pagamento"><option value="">Forma de pagamento</option><option>Pix</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Dinheiro</option></select>
     <input class="field" id="troco" placeholder="Troco para quanto? (ex.: R$ 100)" hidden>
@@ -216,17 +221,25 @@ function renderCart(){
 }
 
 const totalCart=()=>cart.reduce((s,c)=>s+sub(c),0);
+let tipoPed="entrega";
+function ajustaTipo(){
+  const mesa=tipoPed==="mesa";
+  $("#end").hidden=mesa;$("#pessoas").hidden=!mesa;
+  $("#fone").placeholder=mesa?"Seu telefone (opcional)":"Seu telefone (WhatsApp)";
+}
 async function enviar(btn){
   const itens=cart.map(c=>`${c.qtd}x ${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"} – ${R(sub(c))}`);
   const total=totalCart();
-  const fone=$("#fone").value.trim().slice(0,30),nome=$("#nome").value.trim().slice(0,80),end=$("#end").value.trim().slice(0,200),
+  const fone=$("#fone").value.trim().slice(0,30),nome=$("#nome").value.trim().slice(0,80),end=(tipoPed==="mesa"?"":$("#end").value.trim().slice(0,200)),pessoas=parseInt($("#pessoas").value,10),
         pag=$("#pag").value,troco=(pag==="Dinheiro"?$("#troco").value.trim():"").slice(0,40),obs=$("#obs").value.trim().slice(0,300);
   let m="Olá! Quero fazer um pedido:\n\n";
   itens.forEach(x=>{m+="• "+x+"\n"});
   m+="\nTotal: "+R(total);
   if(nome)m+="\nNome: "+nome;
+  if(tipoPed==="mesa")m+="\nMesa: "+pessoas+(pessoas===1?" pessoa":" pessoas");
+  else m+="\nEntrega";
   if(end)m+="\nEndereço: "+end;
-  m+="\nTelefone: "+fone;
+  if(fone)m+="\nTelefone: "+fone;
   m+="\nPagamento: "+pag+(troco?" (troco para "+troco+")":"");
   if(obs)m+="\nObservações: "+obs;
   const wa="https://wa.me/"+FONE+"?text="+encodeURIComponent(m);
@@ -236,7 +249,8 @@ async function enviar(btn){
     if(!window.firebase)throw new Error("sem firebase");
     if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
     const db=firebase.firestore();
-    const ped={nome,end,fone,itens,total,pagamento:pag,troco,obs,status:"novo",t:Date.now()};
+    const ped={nome,end,fone,itens,total,pagamento:pag,troco,obs,tipo:tipoPed,status:"novo",t:Date.now()};
+    if(tipoPed==="mesa")ped.pessoas=pessoas;
     await Promise.race([db.collection("pedidos_publicos").add(ped),new Promise((_,rej)=>setTimeout(()=>rej(new Error("tempo")),8000))]);
     ok=true;
   }catch(e){ok=false}
@@ -253,6 +267,7 @@ async function enviar(btn){
 document.addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t)return;
   if(t.closest("#modo")){modo=t.dataset.m;halves=[];document.querySelectorAll("#modo button").forEach(b=>b.setAttribute("aria-pressed",b===t));render()}
+  else if(t.closest("#tipoPed")){tipoPed=t.dataset.tp;document.querySelectorAll("#tipoPed button").forEach(b=>b.setAttribute("aria-pressed",b===t));ajustaTipo();$("#err").hidden=true}
   else if(t.closest("#tam")){tam=t.dataset.t;document.querySelectorAll("#tam button").forEach(b=>b.setAttribute("aria-pressed",b===t));render()}
   else if(t.dataset.b!==undefined){
     const b=BORDAS[+t.dataset.b];addCart(b[0],b[1],true);t.textContent="Adicionado";setTimeout(render,700);
@@ -282,7 +297,13 @@ document.addEventListener("click",e=>{
   else if(t.id==="novo"){location.reload()}
   else if(t.id==="send"){
     if(!cart.length)return;
-    if(!$("#fone").value.trim()){$("#err").textContent="Digite seu telefone para a pizzaria falar com você.";$("#err").hidden=false;$("#fone").focus();return}
+    if(tipoPed==="mesa"){
+      const n=parseInt($("#pessoas").value,10);
+      if(!(n>=1&&n<=50)){$("#err").textContent="Informe a quantidade de pessoas na mesa.";$("#err").hidden=false;$("#pessoas").focus();return}
+    }else{
+      if(!$("#end").value.trim()){$("#err").textContent="Digite o endereço de entrega.";$("#err").hidden=false;$("#end").focus();return}
+      if(!$("#fone").value.trim()){$("#err").textContent="Digite seu telefone para a pizzaria falar com você.";$("#err").hidden=false;$("#fone").focus();return}
+    }
     if(!$("#pag").value){$("#err").textContent="Escolha a forma de pagamento.";$("#err").hidden=false;$("#pag").focus();return}
     $("#err").hidden=true;
     enviar(t);
