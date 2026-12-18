@@ -65,11 +65,35 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 <div class="row" id="abas" style="margin-bottom:12px">
   <button class="ghost on" data-a="caixa">Caixa</button>
   <button class="ghost" data-a="ped" id="abaPed">Pedidos</button>
+  <button class="ghost" data-a="resumo">Resumo</button>
 </div>
 <div id="telaPed" style="display:none">
 <div class="card">
   <h2>Pedidos novos do cardápio</h2>
   <div id="peds"></div>
+</div>
+</div>
+<div id="telaResumo" style="display:none">
+<div class="card">
+  <div class="row">
+    <button class="ghost" id="mAnt" style="flex:0 0 52px" aria-label="Mês anterior">‹</button>
+    <b id="mNome" style="text-align:center">—</b>
+    <button class="ghost" id="mProx" style="flex:0 0 52px" aria-label="Próximo mês">›</button>
+  </div>
+</div>
+<div class="card">
+  <h2>Resumo do mês</h2>
+  <div class="grid">
+    <div class="k"><small>Faturamento (entradas)</small><b class="ent" id="rEnt">R$ 0,00</b></div>
+    <div class="k"><small>Saídas</small><b class="sai" id="rSai">R$ 0,00</b></div>
+    <div class="k"><small>Perdas</small><b class="per" id="rPer">R$ 0,00</b></div>
+    <div class="k"><small>Saldo (faturamento − saídas)</small><b id="rSal">R$ 0,00</b></div>
+  </div>
+  <p style="color:var(--mut);font-size:12px;margin:10px 0 0">As perdas ficam separadas e não entram no saldo.</p>
+</div>
+<div class="card">
+  <h2>Entradas por forma de pagamento</h2>
+  <div id="porForma"><small>Carregando…</small></div>
 </div>
 </div>
 <div id="telaCaixa">
@@ -251,9 +275,10 @@ function subscribe(){
 
 let peds=[];
 document.querySelectorAll('#abas button').forEach(b=>b.addEventListener('click',()=>{
-  const ped=b.dataset.a==='ped';
-  $('telaPed').style.display=ped?'block':'none';
-  $('telaCaixa').style.display=ped?'none':'block';
+  const a=b.dataset.a;
+  $('telaPed').style.display=a==='ped'?'block':'none';
+  $('telaCaixa').style.display=a==='caixa'?'block':'none';
+  $('telaResumo').style.display=a==='resumo'?'block':'none';
   document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
 }));
 function renderPeds(){
@@ -296,6 +321,38 @@ async function recusar(p){
   try{await db.collection('pedidos_publicos').doc(p.id).update({status:'recusado'})}
   catch(e){msg('Não consegui recusar: '+(e.message||e.code))}
 }
+
+let mesRef=new Date(),unsubRes=null;
+mesRef.setDate(1);
+const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function subscribeResumo(){
+  if(unsubRes){unsubRes();unsubRes=null}
+  const y=mesRef.getFullYear(),m=mesRef.getMonth()+1;
+  const ini=y+'-'+pad(m)+'-01',fim=y+'-'+pad(m)+'-31';
+  $('mNome').textContent=MESES[m-1]+' de '+y;
+  unsubRes=db.collection(base+'/lancamentos').where('dia','>=',ini).where('dia','<=',fim).onSnapshot(s=>{
+    let ent=0,sai=0,per=0;const f={};
+    s.docs.forEach(d=>{
+      const i=d.data(),v=Number(i.valor)||0;
+      if(i.tipo==='entrada'){ent+=v;const k=i.forma||'Outros';f[k]=(f[k]||0)+v}
+      else if(i.tipo==='saida')sai+=v;
+      else per+=v;
+    });
+    $('rEnt').textContent=brl(ent);$('rSai').textContent=brl(sai);$('rPer').textContent=brl(per);
+    const sal=ent-sai;$('rSal').textContent=brl(sal);$('rSal').className=sal>=0?'ent':'sai';
+    const box=$('porForma');box.textContent='';
+    const ks=Object.keys(f).sort((a,b)=>f[b]-f[a]);
+    if(!ks.length){const e=document.createElement('small');e.textContent='Nenhuma entrada neste mês.';box.appendChild(e)}
+    ks.forEach(k=>{
+      const r=document.createElement('div');r.className='it';
+      const a=document.createElement('div');a.textContent=k;
+      const v=document.createElement('div');v.className='v ent';v.textContent=brl(f[k]);
+      r.append(a,v);box.appendChild(r);
+    });
+  },e=>msg('Erro ao carregar o resumo: '+(e.message||e.code)));
+}
+$('mAnt').addEventListener('click',()=>{mesRef.setMonth(mesRef.getMonth()-1);if(db&&logado)subscribeResumo()});
+$('mProx').addEventListener('click',()=>{mesRef.setMonth(mesRef.getMonth()+1);if(db&&logado)subscribeResumo()});
 function subscribePeds(){
   unsubPeds=db.collection('pedidos_publicos').where('status','==','novo').onSnapshot(s=>{
     peds=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.t-b.t);renderPeds();
@@ -321,8 +378,8 @@ function subscribePeds(){
     respondeu=true;
     $('cardLogin').style.display=u?'none':'block';
     $('app').style.display=u?'block':'none';
-    if(u&&!logado){logado=true;msg('');subscribePeds();subscribe()}
-    if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();items=[];peds=[];render();renderPeds()}
+    if(u&&!logado){logado=true;msg('');subscribePeds();subscribe();subscribeResumo()}
+    if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();if(unsubRes){unsubRes();unsubRes=null}items=[];peds=[];render();renderPeds()}
   },e=>msg('Erro de login: '+(e.code||e.message)));
 })();
 </script>
