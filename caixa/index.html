@@ -94,4 +94,232 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
   <input id="valor" inputmode="decimal" placeholder="0,00">
   <label for="desc" id="lDesc">Descrição</label>
   <input id="desc" placeholder="Ex.: vendas da noite">
-  <div
+  <div id="fEnt"><label for="forma">Forma de pagamento</label>
+    <select id="forma"><option>Dinheiro</option><option>Pix</option><option>Cartão</option><option>App/iFood</option></select></div>
+  <label class="chk" id="fSai" style="display:none"><input type="checkbox" id="doCaixa" checked> Saiu do dinheiro do caixa</label>
+  <button id="add">Lançar</button>
+</div>
+
+<div class="card">
+  <h2>Lançamentos do dia</h2>
+  <div id="lista"><small>Carregando…</small></div>
+</div>
+
+<div class="card">
+  <h2>Fechar caixa</h2>
+  <div class="row">
+    <div><label for="fundo">Troco inicial (R$)</label><input id="fundo" inputmode="decimal" placeholder="0,00"></div>
+    <div><label for="contado">Dinheiro contado (R$)</label><input id="contado" inputmode="decimal" placeholder="0,00"></div>
+  </div>
+  <p style="margin:12px 0 4px">Esperado em dinheiro: <b id="esp">R$ 0,00</b></p>
+  <p style="margin:0">Diferença: <span class="big" id="dif">—</span></p>
+  <button id="fechar">Salvar fechamento</button>
+  <p id="fstat" style="color:var(--mut);font-size:13px;margin:8px 0 0"></p>
+</div>
+</div>
+</div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script>
+/* COLE AQUI a configuração do seu projeto Firebase (veja o passo a passo) */
+const FIREBASE_CONFIG={
+  apiKey:"AIzaSyCcMVohTfzeBNAvjf5NGlAQbAJmB5Fnobw",
+  authDomain:"pizza-do-primo.firebaseapp.com",
+  projectId:"pizza-do-primo",
+  storageBucket:"pizza-do-primo.firebasestorage.app",
+  messagingSenderId:"765126170421",
+  appId:"1:765126170421:web:fa3b82d9624e68330f9e7c"
+};
+const $=id=>document.getElementById(id);
+const brl=n=>(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num=s=>{const n=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isNaN(n)?null:n};
+const pad=n=>String(n).padStart(2,'0');
+const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+let logado=false,unsubPeds=null,db=null,base='lojas/primo',dia=hoje(),items=[],fech=null,tipo='entrada',unsubs=[],delId=null;
+const msg=t=>{$('msg').textContent=t||''};
+try{$('nome').value=localStorage.getItem('nome')||''}catch(e){}
+$('nome').addEventListener('input',()=>{try{localStorage.setItem('nome',$('nome').value)}catch(e){}});
+$('dia').value=dia;
+$('dia').addEventListener('change',()=>{if(!$('dia').value)return;dia=$('dia').value;delId=null;subscribe()});
+
+document.querySelectorAll('#tipos button').forEach(b=>b.addEventListener('click',()=>{
+  tipo=b.dataset.t;
+  document.querySelectorAll('#tipos button').forEach(x=>x.classList.toggle('on',x===b));
+  $('fEnt').style.display=tipo==='entrada'?'':'none';
+  $('fSai').style.display=tipo==='saida'?'flex':'none';
+  $('desc').placeholder=tipo==='entrada'?'Ex.: vendas da noite':tipo==='saida'?'Ex.: gás, queijo, motoboy':'Ex.: pizza queimada, massa vencida';
+}));
+
+$('add').addEventListener('click',async()=>{
+  if(!db)return msg('Sem conexão com o banco de dados.');
+  const v=num($('valor').value);
+  if(v===null||v<=0)return msg('Digite um valor válido.');
+  msg('');
+  const o={dia,tipo,valor:v,desc:$('desc').value.trim(),por:$('nome').value.trim()||'—',t:Date.now()};
+  if(tipo==='entrada')o.forma=$('forma').value;
+  if(tipo==='saida')o.doCaixa=$('doCaixa').checked;
+  try{await db.collection(base+'/lancamentos').add(o);$('valor').value='';$('desc').value=''}
+  catch(e){msg('Não consegui salvar: '+(e.message||e.code)+'. Confira se você tem permissão de edição.')}
+});
+
+function calc(){
+  let ent=0,sai=0,per=0,entDin=0,saiCx=0;
+  for(const i of items){
+    if(i.tipo==='entrada'){ent+=i.valor;if(i.forma==='Dinheiro')entDin+=i.valor}
+    else if(i.tipo==='saida'){sai+=i.valor;if(i.doCaixa)saiCx+=i.valor}
+    else per+=i.valor;
+  }
+  return{ent,sai,per,entDin,saiCx};
+}
+
+function render(){
+  const c=calc();
+  $('sEnt').textContent=brl(c.ent);$('sSai').textContent=brl(c.sai);$('sPer').textContent=brl(c.per);
+  const sal=c.ent-c.sai;$('sSal').textContent=brl(sal);$('sSal').className=sal>=0?'ent':'sai';
+  const L=$('lista');L.textContent='';
+  if(!items.length){const s=document.createElement('small');s.textContent='Nada lançado neste dia.';L.appendChild(s)}
+  for(const i of items){
+    const r=document.createElement('div');r.className='it';
+    const a=document.createElement('div');
+    const t=document.createElement('div');
+    t.textContent=(i.tipo==='entrada'?'Entrada':i.tipo==='saida'?'Saída':'Perda')+(i.desc?' · '+i.desc:'');
+    const s=document.createElement('small');
+    s.textContent=[i.forma,i.tipo==='saida'?(i.doCaixa?'do caixa':'fora do caixa'):'',i.por].filter(Boolean).join(' · ');
+    a.append(t,s);
+    const b=document.createElement('div');b.className='v';
+    const v=document.createElement('div');v.textContent=(i.tipo==='entrada'?'+ ':'− ')+brl(i.valor);
+    v.className=i.tipo==='entrada'?'ent':i.tipo==='saida'?'sai':'per';
+    const d=document.createElement('button');d.className='del';
+    d.textContent=delId===i.id?'Confirmar apagar?':'apagar';
+    d.addEventListener('click',async()=>{
+      if(delId!==i.id){delId=i.id;render();return}
+      delId=null;
+      try{await db.collection(base+'/lancamentos').doc(i.id).delete()}catch(e){msg('Não consegui apagar: '+(e.message||e.code))}
+    });
+    b.append(v,d);r.append(a,b);L.appendChild(r);
+  }
+  renderFech();
+}
+
+function renderFech(){
+  const c=calc();
+  const fundo=num($('fundo').value)||0;
+  const esp=fundo+c.entDin-c.saiCx;
+  $('esp').textContent=brl(esp);
+  const cont=num($('contado').value);
+  const dif=$('dif');
+  if(cont===null){dif.textContent='—';dif.className='big'}
+  else{const d=cont-esp;dif.textContent=(d>0?'+ ':d<0?'− ':'')+brl(Math.abs(d));dif.className='big '+(Math.abs(d)<0.005?'ent':d>0?'per':'sai')}
+  $('fstat').textContent=fech?('Fechado por '+(fech.por||'—')+'. Você pode corrigir e salvar de novo.'):'Caixa ainda não fechado neste dia.';
+}
+$('fundo').addEventListener('input',renderFech);
+$('contado').addEventListener('input',renderFech);
+
+$('fechar').addEventListener('click',async()=>{
+  if(!db)return msg('Sem conexão com o banco de dados.');
+  const cont=num($('contado').value);
+  if(cont===null)return msg('Digite o dinheiro contado.');
+  msg('');
+  const c=calc(),fundo=num($('fundo').value)||0,esp=fundo+c.entDin-c.saiCx;
+  const o={dia,fundo,contado:cont,esperado:esp,dif:cont-esp,ent:c.ent,sai:c.sai,per:c.per,por:$('nome').value.trim()||'—',t:Date.now()};
+  try{await db.doc(base+'/fechamentos/'+dia).set(o)}
+  catch(e){msg('Não consegui salvar: '+(e.message||e.code))}
+});
+
+function subscribe(){
+  unsubs.forEach(u=>u());unsubs=[];items=[];fech=null;
+  $('fundo').value='';$('contado').value='';render();
+  let filled=false;
+  const to=setTimeout(()=>{if(!items.length&&$('lista').textContent==='Carregando…')msg('Demorando para carregar…')},10000);
+  unsubs.push(db.collection(base+'/lancamentos').where('dia','==',dia).onSnapshot(s=>{
+    clearTimeout(to);msg('');
+    items=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.t-a.t);render();
+  },e=>msg('Erro ao carregar: '+(e.message||e.code))));
+  unsubs.push(db.doc(base+'/fechamentos/'+dia).onSnapshot(s=>{
+    fech=s.exists?s.data():null;
+    if(fech&&!filled&&document.activeElement!==$('fundo')&&document.activeElement!==$('contado')){
+      $('fundo').value=String(fech.fundo||0).replace('.',',');
+      $('contado').value=String(fech.contado).replace('.',',');filled=true;
+    }
+    renderFech();
+  },e=>msg('Erro ao carregar: '+(e.message||e.code))));
+}
+
+
+let peds=[];
+document.querySelectorAll('#abas button').forEach(b=>b.addEventListener('click',()=>{
+  const ped=b.dataset.a==='ped';
+  $('telaPed').style.display=ped?'block':'none';
+  $('telaCaixa').style.display=ped?'none':'block';
+  document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
+}));
+function renderPeds(){
+  const box=$('peds');box.textContent='';
+  if(!peds.length){const s=document.createElement('small');s.textContent='Nenhum pedido novo no momento.';box.appendChild(s)}
+  $('abaPed').textContent='Pedidos'+(peds.length?' ('+peds.length+')':'');
+  $('abaPed').classList.toggle('alerta',peds.length>0);
+  document.title=(peds.length?'('+peds.length+') ':'')+'Caixa · Pizza do Primo';
+  for(const p of peds){
+    const d=document.createElement('div');d.className='ped';
+    const t=document.createElement('div');t.style.fontWeight='700';
+    t.textContent=(p.nome||'Cliente')+' · '+brl(p.total)+' · '+(p.pagamento||'');
+    const s=document.createElement('small');
+    s.textContent=(p.itens||[]).join(' · ');
+    const h=document.createElement('small');
+    const dt=new Date(p.t||Date.now());
+    h.textContent=pad(dt.getHours())+':'+pad(dt.getMinutes())+(p.troco?' · troco para '+p.troco:'');
+    const ex=[];
+    if(p.end){const e=document.createElement('small');e.textContent='Endereço: '+p.end;ex.push(e)}
+    if(p.obs){const o=document.createElement('small');o.textContent='Obs: '+p.obs;ex.push(o)}
+    const r=document.createElement('div');r.className='row';
+    const ok=document.createElement('button');ok.textContent='Confirmar';
+    const no=document.createElement('button');no.textContent='Recusar';no.className='sec';
+    ok.addEventListener('click',()=>confirmar(p));
+    no.addEventListener('click',()=>recusar(p));
+    r.append(ok,no);d.append(t,s,h,...ex,r);box.appendChild(d);
+  }
+}
+async function confirmar(p){
+  const f=/pix/i.test(p.pagamento||'')?'Pix':/cart/i.test(p.pagamento||'')?'Cartão':/dinheiro/i.test(p.pagamento||'')?'Dinheiro':'App/iFood';
+  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido do cardápio: '+(p.nome||'cliente'),forma:f,por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
+  try{
+    const b=db.batch();
+    b.set(db.collection(base+'/lancamentos').doc('pedido_'+p.id),lan);
+    b.update(db.collection('pedidos_publicos').doc(p.id),{status:'confirmado'});
+    await b.commit();msg('');
+  }catch(e){msg('Não consegui confirmar: '+(e.message||e.code))}
+}
+async function recusar(p){
+  try{await db.collection('pedidos_publicos').doc(p.id).update({status:'recusado'})}
+  catch(e){msg('Não consegui recusar: '+(e.message||e.code))}
+}
+function subscribePeds(){
+  unsubPeds=db.collection('pedidos_publicos').where('status','==','novo').onSnapshot(s=>{
+    peds=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.t-b.t);renderPeds();
+  },e=>msg('Erro ao carregar pedidos: '+(e.message||e.code)));
+}
+
+(function(){
+  try{
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db=firebase.firestore();
+  }catch(e){msg('Erro ao iniciar: '+e.message);$('lista').textContent='';return}
+  const auth=firebase.auth();
+  $('entrar').addEventListener('click',async()=>{
+    msg('');
+    try{await auth.signInWithEmailAndPassword($('em').value.trim(),$('sn').value)}
+    catch(e){msg('Não consegui entrar. Confira o e-mail e a senha.')}
+  });
+  $('sair').addEventListener('click',()=>auth.signOut());
+  auth.onAuthStateChanged(u=>{
+    $('cardLogin').style.display=u?'none':'block';
+    $('app').style.display=u?'block':'none';
+    if(u&&!logado){logado=true;msg('');subscribePeds();subscribe()}
+    if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();items=[];peds=[];render();renderPeds()}
+  });
+})();
+</script>
+</body>
+</html>
