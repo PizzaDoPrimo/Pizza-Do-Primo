@@ -256,7 +256,13 @@ async function enviar(btn){
   }catch(e){ok=false}
   if(ok){cart=[];updateBar()}
   const zap="https://wa.me/"+FONE;
-  document.querySelector("#sheet>div").innerHTML=ok
+  const pix=ok&&pag==="Pix";
+  const waPix="https://wa.me/"+FONE+"?text="+encodeURIComponent("Oi! Eu sou "+(nome||"cliente")+". Meu pedido já foi enviado e vou pagar no Pix o valor de "+R(total)+". Já te mando o comprovante por aqui!");
+  document.querySelector("#sheet>div").innerHTML=pix
+   ?'<h2 style="font-size:24px">Pedido enviado! ✅</h2><p>Agora é só fazer o pagamento no <b>Pix</b> e nos mandar o comprovante pelo WhatsApp. Seu pedido é confirmado quando o Pix cair.</p>'+
+    '<a class="btn red" style="display:block;text-align:center;text-decoration:none" href="'+waPix+'" target="_blank" rel="noopener">Pagar no Pix pelo WhatsApp</a>'+
+    '<button class="btn" id="novo" style="width:100%;margin-top:10px">Fazer outro pedido</button>'
+   :ok
    ?'<h2 style="font-size:24px">Pedido enviado! ✅</h2><p>A pizzaria recebeu o seu pedido e vai confirmar em instantes. Se precisar falar com a gente, é só chamar no WhatsApp.</p>'+
     '<a class="btn red" style="display:block;text-align:center;text-decoration:none" href="'+zap+'" target="_blank" rel="noopener">Falar no WhatsApp</a>'+
     '<button class="btn" id="novo" style="width:100%;margin-top:10px">Fazer outro pedido</button>'
