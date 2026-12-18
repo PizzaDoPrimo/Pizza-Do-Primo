@@ -1,7 +1,6 @@
 rules_version = '2';
 // Regras do banco (Firestore) da Pizza do Primo.
 // Cole tudo isto no Firebase: Firestore Database > Regras > Publicar.
-// Troque os e-mails abaixo pelos e-mails que vocês usam para entrar no CAIXA.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -9,8 +8,9 @@ service cloud.firestore {
     function equipe() {
       return request.auth != null
         && request.auth.token.email in [
-          'EMAIL_DO_DONO@exemplo.com',
-          'EMAIL_DO_SOCIO@exemplo.com'
+          'cardosodeivid600@gmail.com',
+          'Cardosodeivid600@gmail.com',
+          'igor037@hotmail.com'
         ];
     }
 
