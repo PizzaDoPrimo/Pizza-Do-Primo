@@ -381,6 +381,8 @@ function blocoPed(p,acoes){
     p.fone?'Telefone: '+p.fone:'',
     p.end?'Endereço: '+p.end:'',
     p.obs?'Obs: '+p.obs:'',
+    p.cliente?'⭐ Cliente Fidelidade'+(p.clienteEmail?' ('+p.clienteEmail+')':'')+' · as pizzas somam no cartão ao confirmar':'',
+    p.usarPremio?'🎁 QUER USAR A PIZZA GRÁTIS do fidelidade (desconto de '+brl(p.desconto)+' já no total)':'',
     pad(dt.getHours())+':'+pad(dt.getMinutes())+' · '+(STATUS[p.status]||p.status||'')
   ];
   linhas.filter(Boolean).forEach(x=>{const s=document.createElement('small');s.textContent=x;d.appendChild(s)});
@@ -418,7 +420,8 @@ async function mudaStatus(p,st,extra){
     else await ref.update({status:st});
     if(pedMap[p.id])pedMap[p.id].status=st;
     msg('');renderPeds();
-  }catch(e){msg('Não consegui atualizar o pedido: '+(e.message||e.code))}
+    return true;
+  }catch(e){msg('Não consegui atualizar o pedido: '+(e.message||e.code));return false}
 }
 function rotuloConfirmar(p){
   const f=p.pagamento||'';
@@ -443,10 +446,28 @@ function contaBordas(itens){
   });
   return o;
 }
-function confirmar(p){
+const META_FID=10; // a cada 10 pizzas, 1 grátis
+async function confirmar(p){
   const f=/pix/i.test(p.pagamento||'')?'Pix':/cart/i.test(p.pagamento||'')?'Cartão':/dinheiro/i.test(p.pagamento||'')?'Dinheiro':'App/iFood';
-  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido '+(p.num?p.num+' ':'')+'do cardápio: '+(p.nome||'cliente'),forma:f,pizzas:contaPizzas(p.itens),bordas:contaBordas(p.itens),por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
-  return mudaStatus(p,'confirmado',b=>b.set(db.collection(base+'/lancamentos').doc('pedido_'+p.id),lan));
+  const nPz=contaPizzas(p.itens),usa=!!p.usarPremio;
+  const fidRef=p.cliente?db.collection('fidelidade').doc(String(p.cliente)):null;
+  if(fidRef&&usa){
+    try{
+      const s=await fidRef.get(),d=s.exists?s.data():{};
+      const disp=Math.floor((Number(d.pizzas)||0)/META_FID)-(Number(d.resgatadas)||0);
+      if(disp<1&&!window.confirm('Atenção: pelo cartão fidelidade, esse cliente NÃO tem pizza grátis disponível. Confirmar mesmo assim, com o desconto de '+brl(p.desconto)+'?'))return;
+    }catch(e){}
+  }
+  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido '+(p.num?p.num+' ':'')+'do cardápio: '+(p.nome||'cliente')+(usa?' (pizza grátis fidelidade)':''),forma:f,pizzas:nPz,bordas:contaBordas(p.itens),por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
+  const ok=await mudaStatus(p,'confirmado',b=>b.set(db.collection(base+'/lancamentos').doc('pedido_'+p.id),lan));
+  if(ok&&fidRef){
+    // a pizza grátis não conta como pizza paga
+    const inc=firebase.firestore.FieldValue.increment;
+    const o={pizzas:inc(Math.max(0,nPz-(usa?1:0))),ultimoPedido:Date.now()};
+    if(usa)o.resgatadas=inc(1);
+    try{await fidRef.set(o,{merge:true})}
+    catch(e){msg('Pedido confirmado, mas não consegui somar no cartão fidelidade: '+(e.message||e.code))}
+  }
 }
 function entregar(p){return mudaStatus(p,'entregue')}
 function recusar(p){return mudaStatus(p,'recusado')}

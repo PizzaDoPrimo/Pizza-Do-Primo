@@ -1,0 +1,40 @@
+rules_version = '2';
+// Regras do banco (Firestore) da Pizza do Primo.
+// Cole tudo isto no Firebase: Firestore Database > Regras > Publicar.
+// Troque os e-mails abaixo pelos e-mails que vocês usam para entrar no CAIXA.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Só quem está nesta lista é da equipe (vê o caixa e os pedidos)
+    function equipe() {
+      return request.auth != null
+        && request.auth.token.email in [
+          'EMAIL_DO_DONO@exemplo.com',
+          'EMAIL_DO_SOCIO@exemplo.com'
+        ];
+    }
+
+    // Pedidos do cardápio: qualquer pessoa pode mandar; só a equipe vê e muda
+    match /pedidos_publicos/{id} {
+      allow create: if request.resource.data.status == 'novo'
+        && (!('cliente' in request.resource.data)
+            || (request.auth != null && request.resource.data.cliente == request.auth.uid));
+      allow read, update, delete: if equipe();
+    }
+
+    // Caixa (lançamentos, fechamentos): só a equipe
+    match /lojas/{doc=**} {
+      allow read, write: if equipe();
+    }
+
+    // Cartão fidelidade: o cliente só vê o dele e só cria zerado;
+    // quem soma as pizzas é o caixa
+    match /fidelidade/{uid} {
+      allow read: if equipe() || (request.auth != null && request.auth.uid == uid);
+      allow create: if equipe() || (request.auth != null && request.auth.uid == uid
+        && request.resource.data.pizzas == 0
+        && request.resource.data.resgatadas == 0);
+      allow update, delete: if equipe();
+    }
+  }
+}
