@@ -1,7 +1,8 @@
 {
+  "id": "./",
   "name": "Caixa Pizza do Primo",
   "short_name": "Caixa Primo",
-  "start_url": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
