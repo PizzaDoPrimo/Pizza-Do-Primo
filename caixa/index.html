@@ -145,9 +145,16 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 
 <div id="telaFechar" style="display:none">
 <div class="card">
+  <h2>🍕 Pizzas vendidas hoje · <span id="fpTot">0 pizzas</span></h2>
+  <div class="it"><div>Em dinheiro</div><div class="v" id="fpDin">0</div></div>
+  <div class="it"><div>No Pix</div><div class="v" id="fpPix">0</div></div>
+  <div class="it"><div>No cartão</div><div class="v" id="fpCar">0</div></div>
+  <small>Conta só pedidos do cardápio confirmados.</small>
+</div>
+<div class="card">
   <h2>Passo 1 · Vendas do dia</h2>
-  <p class="ajuda">O app faz esta parte sozinho, com o que foi lançado e confirmado. Compare o Pix com o extrato do banco e o cartão com a máquina.</p>
-  <div id="fPorForma"></div>
+  <p class="ajuda">O app faz esta parte sozinho, com o que foi lançado e confirmado.</p>
+  <div class="it" style="font-weight:700"><div>Total vendido no dia</div><div class="v ent" id="fTotal">R$ 0,00</div></div>
   <div class="it"><div>Saídas</div><div class="v sai" id="fSaiV">R$ 0,00</div></div>
   <div class="it"><div>Perdas</div><div class="v per" id="fPerV">R$ 0,00</div></div>
 </div>
@@ -243,13 +250,13 @@ $('add').addEventListener('click',async()=>{
 });
 
 function calc(){
-  let ent=0,sai=0,per=0,entDin=0,saiCx=0;const pf={},pc={};
+  let ent=0,sai=0,per=0,entDin=0,saiCx=0;const pf={},pc={},pz={};
   for(const i of items){
-    if(i.tipo==='entrada'){ent+=i.valor;const k=i.forma||'Outros';pf[k]=(pf[k]||0)+i.valor;pc[k]=(pc[k]||0)+1;if(i.forma==='Dinheiro')entDin+=i.valor}
+    if(i.tipo==='entrada'){ent+=i.valor;const k=i.forma||'Outros';pf[k]=(pf[k]||0)+i.valor;pc[k]=(pc[k]||0)+1;pz[k]=(pz[k]||0)+(Number(i.pizzas)||0);if(i.forma==='Dinheiro')entDin+=i.valor}
     else if(i.tipo==='saida'){sai+=i.valor;if(i.doCaixa)saiCx+=i.valor}
     else per+=i.valor;
   }
-  return{ent,sai,per,entDin,saiCx,pf,pc};
+  return{ent,sai,per,entDin,saiCx,pf,pc,pz};
 }
 
 function render(){
@@ -286,21 +293,10 @@ function renderFech(){
   const fundo=num($('fundo').value)||0;
   const esp=fundo+c.entDin-c.saiCx;
   $('esp').textContent=brl(esp);
-  const bx=$('fPorForma');bx.textContent='';
-  const ordem=['Dinheiro','Pix','Cartão','App/iFood'];
-  const ks=Object.keys(c.pf).sort((x,y)=>{const u=ordem.indexOf(x),w=ordem.indexOf(y);return (u<0?9:u)-(w<0?9:w)});
-  let nTot=0;
-  ks.forEach(k=>{
-    const n=c.pc[k]||0;nTot+=n;
-    const r=document.createElement('div');r.className='it';
-    const a=document.createElement('div');a.textContent=k+' · '+n+(n===1?' venda':' vendas');
-    const v=document.createElement('div');v.className='v ent';v.textContent=brl(c.pf[k]);
-    r.append(a,v);bx.appendChild(r);
-  });
-  const tr=document.createElement('div');tr.className='it';tr.style.fontWeight='700';
-  const ta=document.createElement('div');ta.textContent=ks.length?'Total · '+nTot+(nTot===1?' venda':' vendas'):'Nenhuma venda neste dia.';
-  const tv=document.createElement('div');tv.className='v';tv.textContent=ks.length?brl(c.ent):'';
-  tr.append(ta,tv);bx.appendChild(tr);
+  const pzTot=(c.pz.Dinheiro||0)+(c.pz.Pix||0)+(c.pz['Cartão']||0)+(c.pz['App/iFood']||0);
+  $('fpDin').textContent=c.pz.Dinheiro||0;$('fpPix').textContent=c.pz.Pix||0;$('fpCar').textContent=c.pz['Cartão']||0;
+  $('fpTot').textContent=pzTot+(pzTot===1?' pizza':' pizzas');
+  $('fTotal').textContent=brl(c.ent);
   $('fSaiV').textContent=brl(c.sai);$('fPerV').textContent=brl(c.per);
   const cont=num($('contado').value);
   const dif=$('dif');
@@ -317,7 +313,7 @@ $('fechar').addEventListener('click',async()=>{
   if(cont===null)return msg('Digite o dinheiro contado.');
   msg('');
   const c=calc(),fundo=num($('fundo').value)||0,esp=fundo+c.entDin-c.saiCx;
-  const o={dia,fundo,contado:cont,esperado:esp,dif:cont-esp,ent:c.ent,sai:c.sai,per:c.per,porForma:c.pf,vendas:c.pc,por:$('nome').value.trim()||'—',t:Date.now()};
+  const o={dia,fundo,contado:cont,esperado:esp,dif:cont-esp,ent:c.ent,sai:c.sai,per:c.per,porForma:c.pf,vendas:c.pc,pizzas:c.pz,por:$('nome').value.trim()||'—',t:Date.now()};
   try{await db.doc(base+'/fechamentos/'+dia).set(o)}
   catch(e){msg('Não consegui salvar: '+(e.message||e.code))}
 });
@@ -426,9 +422,17 @@ function rotuloConfirmar(p){
   if(/cart/i.test(f))return 'Cartão pago · Confirmar';
   return 'Confirmar';
 }
+function contaPizzas(itens){
+  let n=0;
+  (itens||[]).forEach(x=>{
+    const m=/^(\d+)x\s/.exec(String(x));
+    if(m&&/\((Grande|Pequena)\)/.test(String(x)))n+=parseInt(m[1],10);
+  });
+  return n;
+}
 function confirmar(p){
   const f=/pix/i.test(p.pagamento||'')?'Pix':/cart/i.test(p.pagamento||'')?'Cartão':/dinheiro/i.test(p.pagamento||'')?'Dinheiro':'App/iFood';
-  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido '+(p.num?p.num+' ':'')+'do cardápio: '+(p.nome||'cliente'),forma:f,por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
+  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido '+(p.num?p.num+' ':'')+'do cardápio: '+(p.nome||'cliente'),forma:f,pizzas:contaPizzas(p.itens),por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
   return mudaStatus(p,'confirmado',b=>b.set(db.collection(base+'/lancamentos').doc('pedido_'+p.id),lan));
 }
 function entregar(p){return mudaStatus(p,'entregue')}
