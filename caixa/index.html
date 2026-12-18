@@ -501,14 +501,19 @@ function liberaAudio(){
 function beep(){
   if(!audioCtx||audioCtx.state!=='running')return;
   const t0=audioCtx.currentTime;
-  [0,0.35,0.7].forEach(dt=>{
-    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
-    o.type='sine';o.frequency.value=880;
+  // Toque alto e agudo (onda quadrada, ganho máximo, tom alternado) para chamar atenção
+  const comp=audioCtx.createDynamicsCompressor();
+  const mestre=audioCtx.createGain();mestre.gain.value=1;
+  comp.connect(mestre);mestre.connect(audioCtx.destination);
+  for(let i=0;i<8;i++){
+    const dt=i*0.28,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type='square';o.frequency.value=i%2?1175:1568;
     g.gain.setValueAtTime(0.0001,t0+dt);
-    g.gain.exponentialRampToValueAtTime(0.5,t0+dt+0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001,t0+dt+0.25);
-    o.connect(g);g.connect(audioCtx.destination);o.start(t0+dt);o.stop(t0+dt+0.3);
-  });
+    g.gain.linearRampToValueAtTime(1,t0+dt+0.01);
+    g.gain.setValueAtTime(1,t0+dt+0.2);
+    g.gain.linearRampToValueAtTime(0.0001,t0+dt+0.25);
+    o.connect(g);g.connect(comp);o.start(t0+dt);o.stop(t0+dt+0.27);
+  }
 }
 try{somLigado=localStorage.getItem('somOff')!=='1'}catch(e){}
 function pintaSom(){$('som').textContent=somLigado?'🔔 Som ligado':'🔕 Som desligado'}
