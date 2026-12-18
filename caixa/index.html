@@ -69,6 +69,12 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
   <button id="sair" class="sec" style="flex:0 0 auto;width:auto;padding:12px 16px;margin:0">Sair</button>
 </div>
 
+<div class="row" style="margin-bottom:10px;align-items:center">
+  <div id="conex" style="font-size:13px;color:var(--mut)">● Conectando…</div>
+  <button id="som" class="ghost" style="flex:0 0 auto;width:auto;padding:8px 12px;font-size:13px">🔔 Som ligado</button>
+</div>
+<div id="alerta" style="display:none;background:var(--ac);color:#fff;border-radius:12px;padding:14px;font-weight:700;text-align:center;margin-bottom:10px;cursor:pointer"></div>
+
 <div class="row" id="abas" style="margin-bottom:12px;gap:6px">
   <button class="ghost on" data-a="ped" id="abaPed">Pedidos</button>
   <button class="ghost" data-a="caixa">Caixa</button>
@@ -335,15 +341,16 @@ function subscribe(){
 }
 
 
-let pedMap={};
+let pedMap={},qtdNovos=0,abaAtual='ped',audioCtx=null,somLigado=true,lembrete=null,vistos=new Set(),wl=null;
 document.querySelectorAll('#abas button').forEach(b=>b.addEventListener('click',()=>{
-  const a=b.dataset.a;
+  const a=b.dataset.a;abaAtual=a;
   $('telaPed').style.display=a==='ped'?'block':'none';
   $('telaCaixa').style.display=a==='caixa'?'block':'none';
   $('telaFechar').style.display=a==='fechar'?'block':'none';
   $('telaResumo').style.display=a==='resumo'?'block':'none';
   $('cardDia').style.display=(a==='caixa'||a==='fechar')?'block':'none';
   document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
+  atualizaAlerta(qtdNovos);
 }));
 const STATUS={novo:'Novo',confirmado:'Confirmado',entregue:'Entregue',recusado:'Recusado'};
 function inicioDia(){const d=new Date();if(d.getHours()<5)d.setDate(d.getDate()-1);d.setHours(5,0,0,0);return d.getTime()}
@@ -388,6 +395,7 @@ function renderPeds(){
   $('abaPed').textContent='Pedidos'+(novos.length?' ('+novos.length+')':'');
   $('abaPed').classList.toggle('alerta',novos.length>0);
   document.title=(novos.length?'('+novos.length+') ':'')+'Caixa · Pizza do Primo';
+  qtdNovos=novos.length;atualizaAlerta(qtdNovos);
 }
 async function mudaStatus(p,st,extra){
   const ref=db.collection('pedidos_publicos').doc(p.id);
@@ -447,20 +455,99 @@ function subscribeResumo(){
 }
 $('mAnt').addEventListener('click',()=>{mesRef.setMonth(mesRef.getMonth()-1);if(db&&logado)subscribeResumo()});
 $('mProx').addEventListener('click',()=>{mesRef.setMonth(mesRef.getMonth()+1);if(db&&logado)subscribeResumo()});
-function subscribePeds(){
-  pedMap={};
-  const on=s=>{s.docs.forEach(d=>{pedMap[d.id]={id:d.id,...d.data()}});renderPeds()};
-  const er=e=>msg('Erro ao carregar pedidos: '+(e.message||e.code));
-  const u1=db.collection('pedidos_publicos').where('t','>=',inicioDia()).onSnapshot(on,er);
-  const u2=db.collection('pedidos_publicos').where('status','in',['novo','confirmado']).onSnapshot(on,er);
+function conex(estado){
+  const el=$('conex');
+  if(estado==='ok'){el.textContent='● Ao vivo';el.style.color='var(--ok)'}
+  else if(estado==='off'){el.textContent='● Sem internet';el.style.color='var(--bad)'}
+  else{el.textContent='● Reconectando…';el.style.color='var(--warn)'}
+}
+function liberaAudio(){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')audioCtx.resume();
+  }catch(e){}
+}
+['pointerdown','touchend','click'].forEach(ev=>document.addEventListener(ev,liberaAudio,{passive:true}));
+function beep(){
+  if(!audioCtx||audioCtx.state!=='running')return;
+  const t0=audioCtx.currentTime;
+  [0,0.35,0.7].forEach(dt=>{
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type='sine';o.frequency.value=880;
+    g.gain.setValueAtTime(0.0001,t0+dt);
+    g.gain.exponentialRampToValueAtTime(0.5,t0+dt+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+dt+0.25);
+    o.connect(g);g.connect(audioCtx.destination);o.start(t0+dt);o.stop(t0+dt+0.3);
+  });
+}
+try{somLigado=localStorage.getItem('somOff')!=='1'}catch(e){}
+function pintaSom(){$('som').textContent=somLigado?'🔔 Som ligado':'🔕 Som desligado'}
+pintaSom();
+$('som').addEventListener('click',()=>{
+  somLigado=!somLigado;
+  try{localStorage.setItem('somOff',somLigado?'0':'1')}catch(e){}
+  pintaSom();
+  if(somLigado){liberaAudio();setTimeout(beep,120)}
+});
+function atualizaAlerta(n){
+  const el=$('alerta');
+  el.style.display=(n>0&&abaAtual!=='ped')?'block':'none';
+  el.textContent='🔔 '+n+(n===1?' pedido novo':' pedidos novos')+' · toque para ver';
+  if(n>0&&!lembrete){lembrete=setInterval(()=>{if(somLigado)beep()},20000)}
+  if(n===0&&lembrete){clearInterval(lembrete);lembrete=null}
+}
+$('alerta').addEventListener('click',()=>document.querySelector('#abas button[data-a=ped]').click());
+async function pedeTela(){
+  try{
+    if('wakeLock' in navigator&&document.visibilityState==='visible'&&!wl){
+      wl=await navigator.wakeLock.request('screen');
+      wl.addEventListener('release',()=>{wl=null});
+    }
+  }catch(e){}
+}
+function aplicaPeds(s,silencioso){
+  const ids=[];
+  s.docs.forEach(d=>{const x=d.data();pedMap[d.id]={id:d.id,...x};if(x.status==='novo')ids.push(d.id)});
+  let chegou=false;
+  ids.forEach(id=>{if(!vistos.has(id)){vistos.add(id);if(!silencioso)chegou=true}});
+  renderPeds();
+  if(chegou&&somLigado)beep();
+}
+function subscribePeds(silencioso){
+  if(unsubPeds){unsubPeds();unsubPeds=null}
+  if(silencioso){vistos=new Set();pedMap={}}
+  let a1=!!silencioso,a2=!!silencioso;
+  const er=e=>{conex('rec');msg('Erro ao carregar pedidos: '+(e.message||e.code))};
+  const ok=s=>{conex(s.metadata&&s.metadata.fromCache?'rec':'ok')};
+  const u1=db.collection('pedidos_publicos').where('t','>=',inicioDia()).onSnapshot(s=>{ok(s);aplicaPeds(s,a1);a1=false},er);
+  const u2=db.collection('pedidos_publicos').where('status','in',['novo','confirmado']).onSnapshot(s=>{
+    ok(s);
+    s.docChanges().forEach(ch=>{
+      if(ch.type==='removed'){const p=pedMap[ch.doc.id];if(p&&(p.t||0)<inicioDia())delete pedMap[ch.doc.id]}
+    });
+    aplicaPeds(s,a2);a2=false;
+  },er);
   unsubPeds=()=>{u1();u2()};
 }
+async function confere(){
+  try{
+    const s=await db.collection('pedidos_publicos').where('status','==','novo').get();
+    aplicaPeds(s,false);
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&logado){pedeTela();subscribePeds(false);confere()}
+});
+window.addEventListener('online',()=>{if(logado){conex('rec');subscribePeds(false)}});
+window.addEventListener('offline',()=>conex('off'));
+setInterval(()=>{if(logado&&document.visibilityState==='visible')confere()},30000);
 
 (function(){
   let auth;
   try{
     firebase.initializeApp(FIREBASE_CONFIG);
     db=firebase.firestore();
+    try{db.settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(e){}
     auth=firebase.auth();
   }catch(e){msg('Erro ao iniciar: '+e.message);$('lista').textContent='';return}
   let respondeu=false;
@@ -475,7 +562,7 @@ function subscribePeds(){
     respondeu=true;
     $('cardLogin').style.display=u?'none':'block';
     $('app').style.display=u?'block':'none';
-    if(u&&!logado){logado=true;msg('');subscribePeds();subscribe();subscribeResumo()}
+    if(u&&!logado){logado=true;msg('');subscribePeds(true);subscribe();subscribeResumo();pedeTela()}
     if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();if(unsubRes){unsubRes();unsubRes=null}items=[];pedMap={};render();renderPeds()}
   },e=>msg('Erro de login: '+(e.code||e.message)));
   // O login vale só enquanto o app está aberto: ao abrir de novo, pede e-mail e senha.
