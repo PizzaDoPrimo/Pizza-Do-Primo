@@ -77,8 +77,16 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 </div>
 <div id="telaPed" style="display:none">
 <div class="card">
-  <h2>Pedidos novos do cardápio</h2>
-  <div id="peds"></div>
+  <h2>Novos</h2>
+  <div id="pNovos"></div>
+</div>
+<div class="card">
+  <h2>Em andamento</h2>
+  <div id="pAnd"></div>
+</div>
+<div class="card">
+  <h2>Entregues e recusados hoje</h2>
+  <div id="pFim"></div>
 </div>
 </div>
 <div id="telaResumo" style="display:none">
@@ -281,7 +289,7 @@ function subscribe(){
 }
 
 
-let peds=[];
+let pedMap={};
 document.querySelectorAll('#abas button').forEach(b=>b.addEventListener('click',()=>{
   const a=b.dataset.a;
   $('telaPed').style.display=a==='ped'?'block':'none';
@@ -289,47 +297,65 @@ document.querySelectorAll('#abas button').forEach(b=>b.addEventListener('click',
   $('telaResumo').style.display=a==='resumo'?'block':'none';
   document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
 }));
-function renderPeds(){
-  const box=$('peds');box.textContent='';
-  if(!peds.length){const s=document.createElement('small');s.textContent='Nenhum pedido novo no momento.';box.appendChild(s)}
-  $('abaPed').textContent='Pedidos'+(peds.length?' ('+peds.length+')':'');
-  $('abaPed').classList.toggle('alerta',peds.length>0);
-  document.title=(peds.length?'('+peds.length+') ':'')+'Caixa · Pizza do Primo';
-  for(const p of peds){
-    const d=document.createElement('div');d.className='ped';
-    const t=document.createElement('div');t.style.fontWeight='700';
-    t.textContent=(p.nome||'Cliente')+' · '+brl(p.total)+' · '+(p.pagamento||'');
-    const s=document.createElement('small');
-    s.textContent=(p.itens||[]).join(' · ');
-    const h=document.createElement('small');
-    const dt=new Date(p.t||Date.now());
-    h.textContent=pad(dt.getHours())+':'+pad(dt.getMinutes())+(p.troco?' · troco para '+p.troco:'');
-    const ex=[];
-    if(p.end){const e=document.createElement('small');e.textContent='Endereço: '+p.end;ex.push(e)}
-    if(p.obs){const o=document.createElement('small');o.textContent='Obs: '+p.obs;ex.push(o)}
+const STATUS={novo:'Novo',confirmado:'Confirmado',entregue:'Entregue',recusado:'Recusado'};
+function inicioDia(){const d=new Date();if(d.getHours()<5)d.setDate(d.getDate()-1);d.setHours(5,0,0,0);return d.getTime()}
+function blocoPed(p,acoes){
+  const d=document.createElement('div');d.className='ped';
+  const t=document.createElement('div');t.style.fontWeight='700';
+  t.textContent=(p.num?'Pedido '+p.num:'Pedido anterior')+' · '+(p.nome||'Cliente')+' · '+brl(p.total);
+  d.appendChild(t);
+  const dt=new Date(p.t||Date.now());
+  const linhas=[
+    (p.itens||[]).join(' · '),
+    'Pagamento: '+(p.pagamento||'—')+(p.troco?' (troco para '+p.troco+')':''),
+    p.fone?'Telefone: '+p.fone:'',
+    p.end?'Endereço: '+p.end:'',
+    p.obs?'Obs: '+p.obs:'',
+    pad(dt.getHours())+':'+pad(dt.getMinutes())+' · '+(STATUS[p.status]||p.status||'')
+  ];
+  linhas.filter(Boolean).forEach(x=>{const s=document.createElement('small');s.textContent=x;d.appendChild(s)});
+  if(acoes.length){
     const r=document.createElement('div');r.className='row';
-    const ok=document.createElement('button');ok.textContent='Confirmar';
-    const no=document.createElement('button');no.textContent='Recusar';no.className='sec';
-    ok.addEventListener('click',()=>confirmar(p));
-    no.addEventListener('click',()=>recusar(p));
-    r.append(ok,no);d.append(t,s,h,...ex,r);box.appendChild(d);
+    acoes.forEach(a=>{const b=document.createElement('button');b.textContent=a[0];if(a[2])b.className='sec';b.addEventListener('click',()=>a[1](p));r.appendChild(b)});
+    d.appendChild(r);
   }
+  return d;
 }
-async function confirmar(p){
-  const f=/pix/i.test(p.pagamento||'')?'Pix':/cart/i.test(p.pagamento||'')?'Cartão':/dinheiro/i.test(p.pagamento||'')?'Dinheiro':'App/iFood';
-  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido do cardápio: '+(p.nome||'cliente'),forma:f,por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
+function preenche(id,arr,vazio,acoes){
+  const box=$(id);box.textContent='';
+  if(!arr.length){const s=document.createElement('small');s.textContent=vazio;box.appendChild(s)}
+  arr.forEach(p=>box.appendChild(blocoPed(p,acoes(p))));
+}
+function renderPeds(){
+  const lista=Object.values(pedMap).sort((a,b)=>(a.t||0)-(b.t||0));
+  const ini=inicioDia();let n=0;
+  lista.forEach(p=>{p.num=(p.t||0)>=ini?++n:0});
+  const novos=lista.filter(p=>p.status==='novo');
+  const and=lista.filter(p=>p.status==='confirmado');
+  const fim=lista.filter(p=>(p.status==='entregue'||p.status==='recusado')&&p.num).reverse();
+  preenche('pNovos',novos,'Nenhum pedido novo no momento.',()=>[['Confirmar',confirmar],['Recusar',recusar,1]]);
+  preenche('pAnd',and,'Nenhum pedido em andamento.',()=>[['Marcar entregue',entregar]]);
+  preenche('pFim',fim,'Nada por aqui ainda.',()=>[]);
+  $('abaPed').textContent='Pedidos'+(novos.length?' ('+novos.length+')':'');
+  $('abaPed').classList.toggle('alerta',novos.length>0);
+  document.title=(novos.length?'('+novos.length+') ':'')+'Caixa · Pizza do Primo';
+}
+async function mudaStatus(p,st,extra){
+  const ref=db.collection('pedidos_publicos').doc(p.id);
   try{
-    const b=db.batch();
-    b.set(db.collection(base+'/lancamentos').doc('pedido_'+p.id),lan);
-    b.update(db.collection('pedidos_publicos').doc(p.id),{status:'confirmado'});
-    await b.commit();msg('');
-  }catch(e){msg('Não consegui confirmar: '+(e.message||e.code))}
+    if(extra){const b=db.batch();extra(b);b.update(ref,{status:st});await b.commit()}
+    else await ref.update({status:st});
+    if(pedMap[p.id])pedMap[p.id].status=st;
+    msg('');renderPeds();
+  }catch(e){msg('Não consegui atualizar o pedido: '+(e.message||e.code))}
 }
-async function recusar(p){
-  try{await db.collection('pedidos_publicos').doc(p.id).update({status:'recusado'})}
-  catch(e){msg('Não consegui recusar: '+(e.message||e.code))}
+function confirmar(p){
+  const f=/pix/i.test(p.pagamento||'')?'Pix':/cart/i.test(p.pagamento||'')?'Cartão':/dinheiro/i.test(p.pagamento||'')?'Dinheiro':'App/iFood';
+  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido '+(p.num?p.num+' ':'')+'do cardápio: '+(p.nome||'cliente'),forma:f,por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
+  return mudaStatus(p,'confirmado',b=>b.set(db.collection(base+'/lancamentos').doc('pedido_'+p.id),lan));
 }
-
+function entregar(p){return mudaStatus(p,'entregue')}
+function recusar(p){return mudaStatus(p,'recusado')}
 let mesRef=new Date(),unsubRes=null;
 mesRef.setDate(1);
 const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -362,9 +388,12 @@ function subscribeResumo(){
 $('mAnt').addEventListener('click',()=>{mesRef.setMonth(mesRef.getMonth()-1);if(db&&logado)subscribeResumo()});
 $('mProx').addEventListener('click',()=>{mesRef.setMonth(mesRef.getMonth()+1);if(db&&logado)subscribeResumo()});
 function subscribePeds(){
-  unsubPeds=db.collection('pedidos_publicos').where('status','==','novo').onSnapshot(s=>{
-    peds=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.t-b.t);renderPeds();
-  },e=>msg('Erro ao carregar pedidos: '+(e.message||e.code)));
+  pedMap={};
+  const on=s=>{s.docs.forEach(d=>{pedMap[d.id]={id:d.id,...d.data()}});renderPeds()};
+  const er=e=>msg('Erro ao carregar pedidos: '+(e.message||e.code));
+  const u1=db.collection('pedidos_publicos').where('t','>=',inicioDia()).onSnapshot(on,er);
+  const u2=db.collection('pedidos_publicos').where('status','in',['novo','confirmado']).onSnapshot(on,er);
+  unsubPeds=()=>{u1();u2()};
 }
 
 (function(){
@@ -387,7 +416,7 @@ function subscribePeds(){
     $('cardLogin').style.display=u?'none':'block';
     $('app').style.display=u?'block':'none';
     if(u&&!logado){logado=true;msg('');subscribePeds();subscribe();subscribeResumo()}
-    if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();if(unsubRes){unsubRes();unsubRes=null}items=[];peds=[];render();renderPeds()}
+    if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();if(unsubRes){unsubRes();unsubRes=null}items=[];pedMap={};render();renderPeds()}
   },e=>msg('Erro de login: '+(e.code||e.message)));
 })();
 </script>

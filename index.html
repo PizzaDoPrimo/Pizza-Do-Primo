@@ -112,6 +112,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
     <div class="tot"><span>Total</span><span id="total"></span></div>
     <input class="field" id="nome" placeholder="Seu nome" autocomplete="name">
     <input class="field" id="end" placeholder="Endereço de entrega" autocomplete="street-address">
+    <input class="field" id="fone" type="tel" inputmode="tel" placeholder="Seu telefone (WhatsApp)" autocomplete="tel">
     <select class="field" id="pag" aria-label="Forma de pagamento"><option value="">Forma de pagamento</option><option>Pix</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Dinheiro</option></select>
     <input class="field" id="troco" placeholder="Troco para quanto? (ex.: R$ 100)" hidden>
     <p id="err" style="color:var(--red);font-weight:800;margin:0 0 8px" hidden>Escolha a forma de pagamento.</p>
@@ -204,13 +205,14 @@ const totalCart=()=>cart.reduce((s,c)=>s+sub(c),0);
 async function enviar(btn){
   const itens=cart.map(c=>`${c.qtd}x ${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"} – ${R(sub(c))}`);
   const total=totalCart();
-  const nome=$("#nome").value.trim().slice(0,80),end=$("#end").value.trim().slice(0,200),
+  const fone=$("#fone").value.trim().slice(0,30),nome=$("#nome").value.trim().slice(0,80),end=$("#end").value.trim().slice(0,200),
         pag=$("#pag").value,troco=(pag==="Dinheiro"?$("#troco").value.trim():"").slice(0,40),obs=$("#obs").value.trim().slice(0,300);
   let m="Olá! Quero fazer um pedido:\n\n";
   itens.forEach(x=>{m+="• "+x+"\n"});
   m+="\nTotal: "+R(total);
   if(nome)m+="\nNome: "+nome;
   if(end)m+="\nEndereço: "+end;
+  m+="\nTelefone: "+fone;
   m+="\nPagamento: "+pag+(troco?" (troco para "+troco+")":"");
   if(obs)m+="\nObservações: "+obs;
   const wa="https://wa.me/"+FONE+"?text="+encodeURIComponent(m);
@@ -220,15 +222,18 @@ async function enviar(btn){
     if(!window.firebase)throw new Error("sem firebase");
     if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
     const db=firebase.firestore();
-    const ped={nome,end,itens,total,pagamento:pag,troco,obs,status:"novo",t:Date.now()};
+    const ped={nome,end,fone,itens,total,pagamento:pag,troco,obs,status:"novo",t:Date.now()};
     await Promise.race([db.collection("pedidos_publicos").add(ped),new Promise((_,rej)=>setTimeout(()=>rej(new Error("tempo")),8000))]);
     ok=true;
   }catch(e){ok=false}
   if(ok){cart=[];updateBar()}
-  document.querySelector("#sheet>div").innerHTML=
-    '<h2 style="font-size:24px">'+(ok?"Pedido enviado! ✅":"Quase lá")+'</h2>'+
-    '<p>'+(ok?"Seu pedido chegou na pizzaria. Toque abaixo para avisar também pelo WhatsApp.":"Não conseguimos enviar direto. Toque abaixo para mandar o pedido pelo WhatsApp.")+'</p>'+
-    '<a class="btn" style="display:block;text-align:center;text-decoration:none" href="'+wa+'" target="_blank" rel="noopener">'+(ok?"Avisar no WhatsApp":"Enviar pelo WhatsApp")+'</a>'+
+  const zap="https://wa.me/"+FONE;
+  document.querySelector("#sheet>div").innerHTML=ok
+   ?'<h2 style="font-size:24px">Pedido enviado! ✅</h2><p>A pizzaria recebeu o seu pedido e vai confirmar em instantes. Se precisar falar com a gente, é só chamar no WhatsApp.</p>'+
+    '<a class="btn red" style="display:block;text-align:center;text-decoration:none" href="'+zap+'" target="_blank" rel="noopener">Falar no WhatsApp</a>'+
+    '<button class="btn" id="novo" style="width:100%;margin-top:10px">Fazer outro pedido</button>'
+   :'<h2 style="font-size:24px">Quase lá</h2><p>Não conseguimos enviar direto. Toque abaixo para mandar o pedido pelo WhatsApp.</p>'+
+    '<a class="btn" style="display:block;text-align:center;text-decoration:none" href="'+wa+'" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>'+
     '<button class="btn red" id="novo" style="width:100%;margin-top:10px">Fazer outro pedido</button>';
 }
 document.addEventListener("click",e=>{
@@ -263,7 +268,8 @@ document.addEventListener("click",e=>{
   else if(t.id==="novo"){location.reload()}
   else if(t.id==="send"){
     if(!cart.length)return;
-    if(!$("#pag").value){$("#err").hidden=false;$("#pag").focus();return}
+    if(!$("#fone").value.trim()){$("#err").textContent="Digite seu telefone para a pizzaria falar com você.";$("#err").hidden=false;$("#fone").focus();return}
+    if(!$("#pag").value){$("#err").textContent="Escolha a forma de pagamento.";$("#err").hidden=false;$("#pag").focus();return}
     $("#err").hidden=true;
     enviar(t);
   }
