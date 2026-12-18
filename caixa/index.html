@@ -153,11 +153,12 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 </div>
 <div class="card">
   <h2>Passo 2 · Dinheiro da gaveta</h2>
-  <p class="ajuda">Conte só o dinheiro de papel e moedas. Pix e cartão não entram nesta conta.</p>
+  <p class="ajuda">Só falta contar o dinheiro de papel e moedas que está na gaveta. Pix e cartão não entram nesta conta.</p>
   <div class="row">
     <div><label for="fundo">Troco inicial (R$)</label><input id="fundo" inputmode="decimal" placeholder="0,00"></div>
     <div><label for="contado">Dinheiro contado (R$)</label><input id="contado" inputmode="decimal" placeholder="0,00"></div>
   </div>
+  <p id="fundoNota" class="ajuda" style="margin:6px 0 0"></p>
   <p style="margin:12px 0 4px">Esperado em dinheiro: <b id="esp">R$ 0,00</b></p>
   <p style="margin:0">Diferença: <span class="big" id="dif">—</span></p>
   <button id="fechar">Salvar fechamento</button>
@@ -323,8 +324,20 @@ $('fechar').addEventListener('click',async()=>{
 
 function subscribe(){
   unsubs.forEach(u=>u());unsubs=[];items=[];fech=null;
-  $('fundo').value='';$('contado').value='';render();
+  $('fundo').value='';$('contado').value='';$('fundoNota').textContent='';render();
   let filled=false;
+  // Troco inicial automático: vem do dinheiro contado no último fechamento anterior a este dia.
+  const diaAtual=dia;
+  db.collection(base+'/fechamentos').where('dia','<',diaAtual).orderBy('dia','desc').limit(1).get().then(s=>{
+    if(s.empty||dia!==diaAtual)return;
+    const f=s.docs[0].data();
+    if(!fech&&$('fundo').value===''&&f.contado!=null){
+      $('fundo').value=String(f.contado).replace('.',',');
+      const q=String(f.dia||'').split('-');
+      $('fundoNota').textContent='Troco inicial preenchido com o dinheiro contado no fechamento de '+(q.length===3?q[2]+'/'+q[1]:'ontem')+'. Pode mudar, se precisar.';
+      renderFech();
+    }
+  }).catch(()=>{});
   const to=setTimeout(()=>{if(!items.length&&$('lista').textContent==='Carregando…')msg('Demorando para carregar…')},10000);
   unsubs.push(db.collection(base+'/lancamentos').where('dia','==',dia).onSnapshot(s=>{
     clearTimeout(to);msg('');
