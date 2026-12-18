@@ -47,7 +47,7 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 <main>
 <h1>🍕 Caixa · Pizza do Primo</h1>
 <div id="msg"></div>
-<div class="card" id="cardLogin" style="display:none">
+<div class="card" id="cardLogin">
   <h2>Entrar</h2>
   <label for="em">E-mail</label><input id="em" type="email" autocapitalize="off" autocorrect="off" autocomplete="username">
   <label for="sn">Senha</label><input id="sn" type="password" autocomplete="current-password">
@@ -139,6 +139,7 @@ const pad=n=>String(n).padStart(2,'0');
 const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 let logado=false,unsubPeds=null,db=null,base='lojas/primo',dia=hoje(),items=[],fech=null,tipo='entrada',unsubs=[],delId=null;
 const msg=t=>{$('msg').textContent=t||''};
+window.addEventListener('error',e=>msg('Erro: '+(e.message||'desconhecido')));
 try{$('nome').value=localStorage.getItem('nome')||''}catch(e){}
 $('nome').addEventListener('input',()=>{try{localStorage.setItem('nome',$('nome').value)}catch(e){}});
 $('dia').value=dia;
@@ -302,23 +303,27 @@ function subscribePeds(){
 }
 
 (function(){
+  let auth;
   try{
     firebase.initializeApp(FIREBASE_CONFIG);
     db=firebase.firestore();
+    auth=firebase.auth();
   }catch(e){msg('Erro ao iniciar: '+e.message);$('lista').textContent='';return}
-  const auth=firebase.auth();
+  let respondeu=false;
+  setTimeout(()=>{if(!respondeu)msg('Demorando para conectar. Confira a internet e tente de novo.')},8000);
   $('entrar').addEventListener('click',async()=>{
     msg('');
     try{await auth.signInWithEmailAndPassword($('em').value.trim(),$('sn').value)}
-    catch(e){msg('Não consegui entrar. Confira o e-mail e a senha.')}
+    catch(e){msg('Não consegui entrar ('+(e.code||e.message)+'). Confira o e-mail e a senha.')}
   });
   $('sair').addEventListener('click',()=>auth.signOut());
   auth.onAuthStateChanged(u=>{
+    respondeu=true;
     $('cardLogin').style.display=u?'none':'block';
     $('app').style.display=u?'block':'none';
     if(u&&!logado){logado=true;msg('');subscribePeds();subscribe()}
     if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();items=[];peds=[];render();renderPeds()}
-  });
+  },e=>msg('Erro de login: '+(e.code||e.message)));
 })();
 </script>
 </body>
