@@ -48,7 +48,14 @@ button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .ped small{color:var(--mut);display:block}
 .ped .row button{margin-top:8px}
 button.alerta{border-color:var(--ac);color:var(--ac);font-weight:800}
-#abas button{padding:12px 2px;font-size:14px}
+#abas button{padding:12px 2px;font-size:13px}
+.pod{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end;margin-bottom:4px}
+.pod>div{background:var(--bg);border-radius:12px;padding:10px 6px;text-align:center;min-width:0}
+.pod .md{font-size:30px;line-height:1}
+.pod b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}
+.pod small{display:block;color:var(--mut);font-size:12px}
+.pod .p1{padding-top:18px;border:2px solid var(--ac)}
+.pos{display:inline-block;min-width:26px;font-weight:700;color:var(--mut)}
 .ajuda{color:var(--mut);font-size:13px;margin:0 0 10px}
 button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 </style>
@@ -80,6 +87,7 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
   <button class="ghost" data-a="caixa">Caixa</button>
   <button class="ghost" data-a="fechar">Fechar</button>
   <button class="ghost" data-a="resumo">Resumo</button>
+  <button class="ghost" data-a="clientes">Clientes</button>
 </div>
 
 <div class="card" id="cardDia" style="display:none">
@@ -172,6 +180,19 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
   <p style="margin:0">Diferença: <span class="big" id="dif">—</span></p>
   <button id="fechar">Salvar fechamento</button>
   <p id="fstat" style="color:var(--mut);font-size:13px;margin:8px 0 0"></p>
+</div>
+</div>
+
+<div id="telaClientes" style="display:none">
+<div class="card">
+  <h2>🏆 Top 3 clientes</h2>
+  <div id="cPodio"><small>Carregando…</small></div>
+</div>
+<div class="card">
+  <h2>Ranking · <span id="cQtd">—</span></h2>
+  <p class="ajuda">Conta só clientes com conta no Cliente Fidelidade e pedidos confirmados aqui no caixa.</p>
+  <div id="cLista"><small>Carregando…</small></div>
+  <button class="sec" id="cAtualiza">Atualizar</button>
 </div>
 </div>
 
@@ -362,6 +383,8 @@ document.querySelectorAll('#abas button').forEach(b=>b.addEventListener('click',
   $('telaCaixa').style.display=a==='caixa'?'block':'none';
   $('telaFechar').style.display=a==='fechar'?'block':'none';
   $('telaResumo').style.display=a==='resumo'?'block':'none';
+  $('telaClientes').style.display=a==='clientes'?'block':'none';
+  if(a==='clientes')carregaRanking();
   $('cardDia').style.display=(a==='caixa'||a==='fechar')?'block':'none';
   document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
   atualizaAlerta(qtdNovos);
@@ -463,12 +486,57 @@ async function confirmar(p){
   if(ok&&fidRef){
     // a pizza grátis não conta como pizza paga
     const inc=firebase.firestore.FieldValue.increment;
-    const o={pizzas:inc(Math.max(0,nPz-(usa?1:0))),ultimoPedido:Date.now()};
+    const o={pizzas:inc(Math.max(0,nPz-(usa?1:0))),pedidos:inc(1),gasto:inc(Number(p.total)||0),ultimoPedido:Date.now()};
     if(usa)o.resgatadas=inc(1);
     try{await fidRef.set(o,{merge:true})}
     catch(e){msg('Pedido confirmado, mas não consegui somar no cartão fidelidade: '+(e.message||e.code))}
   }
 }
+// ===== Ranking de clientes (Cliente Fidelidade) =====
+async function carregaRanking(){
+  const pod=$('cPodio'),lista=$('cLista');
+  try{
+    const s=await db.collection('fidelidade').orderBy('pizzas','desc').limit(200).get();
+    const cs=s.docs.map(d=>({id:d.id,...d.data()}));
+    $('cQtd').textContent=cs.length+(cs.length===1?' cliente':' clientes');
+    const nome=c=>c.nome||(c.email||'').split('@')[0]||'Cliente';
+    const pz=n=>(Number(n)||0)+((Number(n)||0)===1?' pizza':' pizzas');
+    pod.textContent='';lista.textContent='';
+    const top=cs.filter(c=>(Number(c.pizzas)||0)>0).slice(0,3);
+    if(!top.length){const x=document.createElement('small');x.textContent='Ainda ninguém pediu com o Cliente Fidelidade.';pod.appendChild(x)}
+    else{
+      const box=document.createElement('div');box.className='pod';
+      const ordem=[1,0,2],med=['🥇','🥈','🥉'];
+      ordem.forEach(i=>{const c=top[i];const d=document.createElement('div');if(!c){box.appendChild(d);return}
+        if(i===0)d.className='p1';
+        const m=document.createElement('div');m.className='md';m.textContent=med[i];
+        const b=document.createElement('b');b.textContent=nome(c);
+        const sm=document.createElement('small');sm.textContent=pz(c.pizzas);
+        d.append(m,b,sm);box.appendChild(d)});
+      pod.appendChild(box);
+    }
+    if(!cs.length){const x=document.createElement('small');x.textContent='Nenhum cliente cadastrado ainda.';lista.appendChild(x);return}
+    cs.forEach((c,i)=>{
+      const it=document.createElement('div');it.className='it';
+      const l=document.createElement('div'),r=document.createElement('div');r.className='v';
+      const t=document.createElement('div');
+      const ps=document.createElement('span');ps.className='pos';ps.textContent=(i+1)+'º';
+      t.append(ps,document.createTextNode(nome(c)));
+      const info=[];
+      if(c.email)info.push(c.email);
+      if(Number(c.pedidos))info.push(c.pedidos+(Number(c.pedidos)===1?' pedido':' pedidos'));
+      if(Number(c.resgatadas))info.push(c.resgatadas+' grátis já usada'+(Number(c.resgatadas)>1?'s':''));
+      if(c.ultimoPedido){const d=new Date(c.ultimoPedido);info.push('último: '+pad(d.getDate())+'/'+pad(d.getMonth()+1))}
+      const sm=document.createElement('small');sm.textContent=info.join(' · ');
+      l.append(t,sm);
+      const rb=document.createElement('b');rb.textContent=pz(c.pizzas);
+      r.appendChild(rb);
+      if(Number(c.gasto)){const g=document.createElement('small');g.textContent=brl(Number(c.gasto));r.appendChild(g)}
+      it.append(l,r);lista.appendChild(it);
+    });
+  }catch(e){pod.textContent='';lista.textContent='';msg('Não consegui carregar os clientes: '+(e.message||e.code))}
+}
+$('cAtualiza').addEventListener('click',carregaRanking);
 function entregar(p){return mudaStatus(p,'entregue')}
 function recusar(p){return mudaStatus(p,'recusado')}
 let mesRef=new Date(),unsubRes=null;
