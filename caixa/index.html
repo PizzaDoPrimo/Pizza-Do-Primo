@@ -48,6 +48,8 @@ button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .ped small{color:var(--mut);display:block}
 .ped .row button{margin-top:8px}
 button.alerta{border-color:var(--ac);color:var(--ac);font-weight:800}
+#abas button{padding:12px 2px;font-size:14px}
+.ajuda{color:var(--mut);font-size:13px;margin:0 0 10px}
 button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 </style>
 </head>
@@ -62,22 +64,26 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
   <button id="entrar">Entrar</button>
 </div>
 <div id="app" style="display:none">
-<button id="sair" class="sec" style="width:auto;padding:6px 12px;margin:0 0 10px;font-size:13px">Sair</button>
-<div class="card">
-  <div class="row">
-    <div><label for="dia">Dia</label><input type="date" id="dia"></div>
-    <div><label for="nome">Seu nome</label><input id="nome" placeholder="Ex.: Primo"></div>
-  </div>
+<div class="row" style="margin-bottom:10px;align-items:flex-end">
+  <div><label for="nome" style="margin-top:0">Seu nome</label><input id="nome" placeholder="Ex.: Primo"></div>
+  <button id="sair" class="sec" style="flex:0 0 auto;width:auto;padding:12px 16px;margin:0">Sair</button>
 </div>
 
-<div class="row" id="abas" style="margin-bottom:12px">
-  <button class="ghost on" data-a="caixa">Caixa</button>
-  <button class="ghost" data-a="ped" id="abaPed">Pedidos</button>
+<div class="row" id="abas" style="margin-bottom:12px;gap:6px">
+  <button class="ghost on" data-a="ped" id="abaPed">Pedidos</button>
+  <button class="ghost" data-a="caixa">Caixa</button>
+  <button class="ghost" data-a="fechar">Fechar</button>
   <button class="ghost" data-a="resumo">Resumo</button>
 </div>
-<div id="telaPed" style="display:none">
+
+<div class="card" id="cardDia" style="display:none">
+  <label for="dia" style="margin-top:0">Dia</label><input type="date" id="dia">
+</div>
+
+<div id="telaPed">
 <div class="card">
   <h2>Novos</h2>
+  <p class="ajuda">Mesa: pode confirmar direto. Entrega: confirme só depois que o Pix ou o cartão for pago.</p>
   <div id="pNovos"></div>
 </div>
 <div class="card">
@@ -89,6 +95,70 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
   <div id="pFim"></div>
 </div>
 </div>
+
+<div id="telaCaixa" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div class="k"><small>Entradas</small><b class="ent" id="sEnt">R$ 0,00</b></div>
+    <div class="k"><small>Saídas</small><b class="sai" id="sSai">R$ 0,00</b></div>
+    <div class="k"><small>Perdas</small><b class="per" id="sPer">R$ 0,00</b></div>
+    <div class="k"><small>Saldo do dia</small><b id="sSal">R$ 0,00</b></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Novo lançamento</h2>
+  <p class="ajuda">Entrada é venda. Saída é gasto (gás, queijo, motoboy). Perda é o que estragou.</p>
+  <div class="row" id="tipos">
+    <button class="ghost on" data-t="entrada">Entrada</button>
+    <button class="ghost" data-t="saida">Saída</button>
+    <button class="ghost" data-t="perda">Perda</button>
+  </div>
+  <label for="valor">Valor (R$)</label>
+  <input id="valor" inputmode="decimal" placeholder="0,00">
+  <label for="desc" id="lDesc">Descrição (opcional)</label>
+  <input id="desc" placeholder="Ex.: vendas da noite">
+  <div id="fEnt">
+    <label>Forma de pagamento</label>
+    <div class="row" id="formas" style="gap:6px">
+      <button class="ghost on" data-f="Dinheiro">Dinheiro</button>
+      <button class="ghost" data-f="Pix">Pix</button>
+      <button class="ghost" data-f="Cartão">Cartão</button>
+      <button class="ghost" data-f="App/iFood">App</button>
+    </div>
+  </div>
+  <label class="chk" id="fSai" style="display:none"><input type="checkbox" id="doCaixa" checked> Saiu do dinheiro da gaveta</label>
+  <button id="add">Lançar</button>
+</div>
+
+<div class="card">
+  <h2>Lançamentos do dia</h2>
+  <div id="lista"><small>Carregando…</small></div>
+</div>
+</div>
+
+<div id="telaFechar" style="display:none">
+<div class="card">
+  <h2>Passo 1 · Vendas do dia</h2>
+  <p class="ajuda">O app faz esta parte sozinho, com o que foi lançado e confirmado. Compare o Pix com o extrato do banco e o cartão com a máquina.</p>
+  <div id="fPorForma"></div>
+  <div class="it"><div>Saídas</div><div class="v sai" id="fSaiV">R$ 0,00</div></div>
+  <div class="it"><div>Perdas</div><div class="v per" id="fPerV">R$ 0,00</div></div>
+</div>
+<div class="card">
+  <h2>Passo 2 · Dinheiro da gaveta</h2>
+  <p class="ajuda">Conte só o dinheiro de papel e moedas. Pix e cartão não entram nesta conta.</p>
+  <div class="row">
+    <div><label for="fundo">Troco inicial (R$)</label><input id="fundo" inputmode="decimal" placeholder="0,00"></div>
+    <div><label for="contado">Dinheiro contado (R$)</label><input id="contado" inputmode="decimal" placeholder="0,00"></div>
+  </div>
+  <p style="margin:12px 0 4px">Esperado em dinheiro: <b id="esp">R$ 0,00</b></p>
+  <p style="margin:0">Diferença: <span class="big" id="dif">—</span></p>
+  <button id="fechar">Salvar fechamento</button>
+  <p id="fstat" style="color:var(--mut);font-size:13px;margin:8px 0 0"></p>
+</div>
+</div>
+
 <div id="telaResumo" style="display:none">
 <div class="card">
   <div class="row">
@@ -105,56 +175,11 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
     <div class="k"><small>Perdas</small><b class="per" id="rPer">R$ 0,00</b></div>
     <div class="k"><small>Saldo (faturamento − saídas)</small><b id="rSal">R$ 0,00</b></div>
   </div>
-  <p style="color:var(--mut);font-size:12px;margin:10px 0 0">As perdas ficam separadas e não entram no saldo.</p>
+  <p class="ajuda" style="margin:10px 0 0">As perdas ficam separadas e não entram no saldo.</p>
 </div>
 <div class="card">
-  <h2>Entradas por forma de pagamento</h2>
+  <h2>Vendas por forma de pagamento</h2>
   <div id="porForma"><small>Carregando…</small></div>
-</div>
-</div>
-<div id="telaCaixa">
-
-<div class="card">
-  <div class="grid">
-    <div class="k"><small>Entradas</small><b class="ent" id="sEnt">R$ 0,00</b></div>
-    <div class="k"><small>Saídas</small><b class="sai" id="sSai">R$ 0,00</b></div>
-    <div class="k"><small>Perdas</small><b class="per" id="sPer">R$ 0,00</b></div>
-    <div class="k"><small>Saldo do dia</small><b id="sSal">R$ 0,00</b></div>
-  </div>
-</div>
-
-<div class="card">
-  <h2>Novo lançamento</h2>
-  <div class="row" id="tipos">
-    <button class="ghost on" data-t="entrada">Entrada</button>
-    <button class="ghost" data-t="saida">Saída</button>
-    <button class="ghost" data-t="perda">Perda</button>
-  </div>
-  <label for="valor">Valor (R$)</label>
-  <input id="valor" inputmode="decimal" placeholder="0,00">
-  <label for="desc" id="lDesc">Descrição</label>
-  <input id="desc" placeholder="Ex.: vendas da noite">
-  <div id="fEnt"><label for="forma">Forma de pagamento</label>
-    <select id="forma"><option>Dinheiro</option><option>Pix</option><option>Cartão</option><option>App/iFood</option></select></div>
-  <label class="chk" id="fSai" style="display:none"><input type="checkbox" id="doCaixa" checked> Saiu do dinheiro do caixa</label>
-  <button id="add">Lançar</button>
-</div>
-
-<div class="card">
-  <h2>Lançamentos do dia</h2>
-  <div id="lista"><small>Carregando…</small></div>
-</div>
-
-<div class="card">
-  <h2>Fechar caixa</h2>
-  <div class="row">
-    <div><label for="fundo">Troco inicial (R$)</label><input id="fundo" inputmode="decimal" placeholder="0,00"></div>
-    <div><label for="contado">Dinheiro contado (R$)</label><input id="contado" inputmode="decimal" placeholder="0,00"></div>
-  </div>
-  <p style="margin:12px 0 4px">Esperado em dinheiro: <b id="esp">R$ 0,00</b></p>
-  <p style="margin:0">Diferença: <span class="big" id="dif">—</span></p>
-  <button id="fechar">Salvar fechamento</button>
-  <p id="fstat" style="color:var(--mut);font-size:13px;margin:8px 0 0"></p>
 </div>
 </div>
 </div>
@@ -185,6 +210,11 @@ $('nome').addEventListener('input',()=>{try{localStorage.setItem('nome',$('nome'
 $('dia').value=dia;
 $('dia').addEventListener('change',()=>{if(!$('dia').value)return;dia=$('dia').value;delId=null;subscribe()});
 
+let forma='Dinheiro';
+document.querySelectorAll('#formas button').forEach(b=>b.addEventListener('click',()=>{
+  forma=b.dataset.f;
+  document.querySelectorAll('#formas button').forEach(x=>x.classList.toggle('on',x===b));
+}));
 document.querySelectorAll('#tipos button').forEach(b=>b.addEventListener('click',()=>{
   tipo=b.dataset.t;
   document.querySelectorAll('#tipos button').forEach(x=>x.classList.toggle('on',x===b));
@@ -199,20 +229,20 @@ $('add').addEventListener('click',async()=>{
   if(v===null||v<=0)return msg('Digite um valor válido.');
   msg('');
   const o={dia,tipo,valor:v,desc:$('desc').value.trim(),por:$('nome').value.trim()||'—',t:Date.now()};
-  if(tipo==='entrada')o.forma=$('forma').value;
+  if(tipo==='entrada')o.forma=forma;
   if(tipo==='saida')o.doCaixa=$('doCaixa').checked;
   try{await db.collection(base+'/lancamentos').add(o);$('valor').value='';$('desc').value=''}
   catch(e){msg('Não consegui salvar: '+(e.message||e.code)+'. Confira se você tem permissão de edição.')}
 });
 
 function calc(){
-  let ent=0,sai=0,per=0,entDin=0,saiCx=0;
+  let ent=0,sai=0,per=0,entDin=0,saiCx=0;const pf={},pc={};
   for(const i of items){
-    if(i.tipo==='entrada'){ent+=i.valor;if(i.forma==='Dinheiro')entDin+=i.valor}
+    if(i.tipo==='entrada'){ent+=i.valor;const k=i.forma||'Outros';pf[k]=(pf[k]||0)+i.valor;pc[k]=(pc[k]||0)+1;if(i.forma==='Dinheiro')entDin+=i.valor}
     else if(i.tipo==='saida'){sai+=i.valor;if(i.doCaixa)saiCx+=i.valor}
     else per+=i.valor;
   }
-  return{ent,sai,per,entDin,saiCx};
+  return{ent,sai,per,entDin,saiCx,pf,pc};
 }
 
 function render(){
@@ -249,6 +279,22 @@ function renderFech(){
   const fundo=num($('fundo').value)||0;
   const esp=fundo+c.entDin-c.saiCx;
   $('esp').textContent=brl(esp);
+  const bx=$('fPorForma');bx.textContent='';
+  const ordem=['Dinheiro','Pix','Cartão','App/iFood'];
+  const ks=Object.keys(c.pf).sort((x,y)=>{const u=ordem.indexOf(x),w=ordem.indexOf(y);return (u<0?9:u)-(w<0?9:w)});
+  let nTot=0;
+  ks.forEach(k=>{
+    const n=c.pc[k]||0;nTot+=n;
+    const r=document.createElement('div');r.className='it';
+    const a=document.createElement('div');a.textContent=k+' · '+n+(n===1?' venda':' vendas');
+    const v=document.createElement('div');v.className='v ent';v.textContent=brl(c.pf[k]);
+    r.append(a,v);bx.appendChild(r);
+  });
+  const tr=document.createElement('div');tr.className='it';tr.style.fontWeight='700';
+  const ta=document.createElement('div');ta.textContent=ks.length?'Total · '+nTot+(nTot===1?' venda':' vendas'):'Nenhuma venda neste dia.';
+  const tv=document.createElement('div');tv.className='v';tv.textContent=ks.length?brl(c.ent):'';
+  tr.append(ta,tv);bx.appendChild(tr);
+  $('fSaiV').textContent=brl(c.sai);$('fPerV').textContent=brl(c.per);
   const cont=num($('contado').value);
   const dif=$('dif');
   if(cont===null){dif.textContent='—';dif.className='big'}
@@ -264,7 +310,7 @@ $('fechar').addEventListener('click',async()=>{
   if(cont===null)return msg('Digite o dinheiro contado.');
   msg('');
   const c=calc(),fundo=num($('fundo').value)||0,esp=fundo+c.entDin-c.saiCx;
-  const o={dia,fundo,contado:cont,esperado:esp,dif:cont-esp,ent:c.ent,sai:c.sai,per:c.per,por:$('nome').value.trim()||'—',t:Date.now()};
+  const o={dia,fundo,contado:cont,esperado:esp,dif:cont-esp,ent:c.ent,sai:c.sai,per:c.per,porForma:c.pf,vendas:c.pc,por:$('nome').value.trim()||'—',t:Date.now()};
   try{await db.doc(base+'/fechamentos/'+dia).set(o)}
   catch(e){msg('Não consegui salvar: '+(e.message||e.code))}
 });
@@ -294,7 +340,9 @@ document.querySelectorAll('#abas button').forEach(b=>b.addEventListener('click',
   const a=b.dataset.a;
   $('telaPed').style.display=a==='ped'?'block':'none';
   $('telaCaixa').style.display=a==='caixa'?'block':'none';
+  $('telaFechar').style.display=a==='fechar'?'block':'none';
   $('telaResumo').style.display=a==='resumo'?'block':'none';
+  $('cardDia').style.display=(a==='caixa'||a==='fechar')?'block':'none';
   document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
 }));
 const STATUS={novo:'Novo',confirmado:'Confirmado',entregue:'Entregue',recusado:'Recusado'};
@@ -334,7 +382,7 @@ function renderPeds(){
   const novos=lista.filter(p=>p.status==='novo');
   const and=lista.filter(p=>p.status==='confirmado');
   const fim=lista.filter(p=>(p.status==='entregue'||p.status==='recusado')&&p.num).reverse();
-  preenche('pNovos',novos,'Nenhum pedido novo no momento.',()=>[['Confirmar',confirmar],['Recusar',recusar,1]]);
+  preenche('pNovos',novos,'Nenhum pedido novo no momento.',p=>[[rotuloConfirmar(p),confirmar],['Recusar',recusar,1]]);
   preenche('pAnd',and,'Nenhum pedido em andamento.',()=>[['Marcar entregue',entregar]]);
   preenche('pFim',fim,'Nada por aqui ainda.',()=>[]);
   $('abaPed').textContent='Pedidos'+(novos.length?' ('+novos.length+')':'');
@@ -349,6 +397,13 @@ async function mudaStatus(p,st,extra){
     if(pedMap[p.id])pedMap[p.id].status=st;
     msg('');renderPeds();
   }catch(e){msg('Não consegui atualizar o pedido: '+(e.message||e.code))}
+}
+function rotuloConfirmar(p){
+  const f=p.pagamento||'';
+  if(p.tipo==='mesa')return 'Confirmar';
+  if(/pix/i.test(f))return 'Pix recebido · Confirmar';
+  if(/cart/i.test(f))return 'Cartão pago · Confirmar';
+  return 'Confirmar';
 }
 function confirmar(p){
   const f=/pix/i.test(p.pagamento||'')?'Pix':/cart/i.test(p.pagamento||'')?'Cartão':/dinheiro/i.test(p.pagamento||'')?'Dinheiro':'App/iFood';
@@ -366,10 +421,10 @@ function subscribeResumo(){
   const ini=y+'-'+pad(m)+'-01',fim=y+'-'+pad(m)+'-31';
   $('mNome').textContent=MESES[m-1]+' de '+y;
   unsubRes=db.collection(base+'/lancamentos').where('dia','>=',ini).where('dia','<=',fim).onSnapshot(s=>{
-    let ent=0,sai=0,per=0;const f={};
+    let ent=0,sai=0,per=0,nTot=0;const f={},n={};
     s.docs.forEach(d=>{
       const i=d.data(),v=Number(i.valor)||0;
-      if(i.tipo==='entrada'){ent+=v;const k=i.forma||'Outros';f[k]=(f[k]||0)+v}
+      if(i.tipo==='entrada'){ent+=v;nTot++;const k=i.forma||'Outros';f[k]=(f[k]||0)+v;n[k]=(n[k]||0)+1}
       else if(i.tipo==='saida')sai+=v;
       else per+=v;
     });
@@ -380,10 +435,14 @@ function subscribeResumo(){
     if(!ks.length){const e=document.createElement('small');e.textContent='Nenhuma entrada neste mês.';box.appendChild(e)}
     ks.forEach(k=>{
       const r=document.createElement('div');r.className='it';
-      const a=document.createElement('div');a.textContent=k;
+      const a=document.createElement('div');a.textContent=k+' · '+n[k]+(n[k]===1?' venda':' vendas');
       const v=document.createElement('div');v.className='v ent';v.textContent=brl(f[k]);
       r.append(a,v);box.appendChild(r);
     });
+    if(ks.length){const r=document.createElement('div');r.className='it';r.style.fontWeight='700';
+      const a=document.createElement('div');a.textContent='Total · '+nTot+(nTot===1?' venda':' vendas');
+      const v=document.createElement('div');v.className='v';v.textContent=brl(ent);
+      r.append(a,v);box.appendChild(r)}
   },e=>msg('Erro ao carregar o resumo: '+(e.message||e.code)));
 }
 $('mAnt').addEventListener('click',()=>{mesRef.setMonth(mesRef.getMonth()-1);if(db&&logado)subscribeResumo()});
