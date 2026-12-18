@@ -471,13 +471,19 @@ function subscribePeds(){
     catch(e){msg('Não consegui entrar ('+(e.code||e.message)+'). Confira o e-mail e a senha.')}
   });
   $('sair').addEventListener('click',()=>auth.signOut());
-  auth.onAuthStateChanged(u=>{
+  const ouvir=()=>auth.onAuthStateChanged(u=>{
     respondeu=true;
     $('cardLogin').style.display=u?'none':'block';
     $('app').style.display=u?'block':'none';
     if(u&&!logado){logado=true;msg('');subscribePeds();subscribe();subscribeResumo()}
     if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();if(unsubRes){unsubRes();unsubRes=null}items=[];pedMap={};render();renderPeds()}
   },e=>msg('Erro de login: '+(e.code||e.message)));
+  // O login vale só enquanto o app está aberto: ao abrir de novo, pede e-mail e senha.
+  let p=Promise.resolve();
+  try{p=auth.setPersistence(firebase.auth.Auth.Persistence.SESSION)}catch(e){}
+  p.catch(()=>{}).then(()=>{
+    try{if(!localStorage.getItem('cxSessao')){localStorage.setItem('cxSessao','1');return auth.signOut()}}catch(e){}
+  }).catch(()=>{}).then(ouvir);
 })();
 </script>
 </body>
