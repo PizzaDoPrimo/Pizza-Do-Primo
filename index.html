@@ -263,7 +263,8 @@ function ajustaTipo(){
 async function enviar(btn){
   const itens=cart.map(c=>`${c.qtd}x ${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"} – ${R(sub(c))}`);
   const desc=descontoPremio();
-  if(desc)itens.push("🎁 Pizza grátis do Cliente Fidelidade – −"+R(desc));
+  if(usaTam("G"))itens.push("🎁 Pizza grande grátis do Cliente Fidelidade – −"+R(maiorPreco("G")));
+  if(usaTam("P"))itens.push("🎁 Pizza pequena grátis do Cliente Fidelidade – −"+R(maiorPreco("P")));
   const total=totalCart();
   const fone=$("#fone").value.trim().slice(0,30),nome=$("#nome").value.trim().slice(0,80),end=(tipoPed==="mesa"?"":$("#end").value.trim().slice(0,200)),pessoas=parseInt($("#pessoas").value,10),
         pag=$("#pag").value,troco=(pag==="Dinheiro"?$("#troco").value.trim():"").slice(0,40),obs=$("#obs").value.trim().slice(0,300);
@@ -286,11 +287,11 @@ async function enviar(btn){
     const ped={nome,end,fone,itens,total,pagamento:pag,troco,obs,tipo:tipoPed,status:"novo",t:Date.now()};
     if(tipoPed==="mesa")ped.pessoas=pessoas;
     if(user){ped.cliente=user.uid;ped.clienteEmail=user.email||""}
-    if(desc){ped.usarPremio=true;ped.desconto=desc}
+    if(desc){ped.usarPremio=true;ped.desconto=desc;ped.premioG=usaTam("G");ped.premioP=usaTam("P")}
     await Promise.race([db.collection("pedidos_publicos").add(ped),new Promise((_,rej)=>setTimeout(()=>rej(new Error("tempo")),8000))]);
     ok=true;
   }catch(e){ok=false}
-  if(ok){cart=[];usarPremio=false;updateBar()}
+  if(ok){cart=[];usarPremio={G:false,P:false};updateBar()}
   const zap="https://wa.me/"+FONE;
   const pix=ok&&pag==="Pix";
   const waPix="https://wa.me/"+FONE+"?text="+encodeURIComponent("Oi! Eu sou "+(nome||"cliente")+". Meu pedido já foi enviado e vou pagar no Pix o valor de "+R(total)+".");
@@ -354,10 +355,10 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{
   if(e.target.id==="pag"){$("#troco").hidden=e.target.value!=="Dinheiro";$("#err").hidden=true}
   if(e.target.matches("#items select")){cart[+e.target.dataset.i].borda=e.target.value;renderCart();updateBar()}
-  if(e.target.id==="usaPremio"){usarPremio=e.target.checked;renderCart();updateBar()}
+  if(e.target.classList.contains("usaPremio")){usarPremio[e.target.dataset.t]=e.target.checked;renderCart();updateBar()}
 });
 
-/* ===== Cliente Fidelidade: a cada 10 pizzas, 1 grátis ===== */
+/* ===== Cliente Fidelidade: a cada 10 grandes, 1 grande grátis; a cada 10 pequenas, 1 pequena grátis ===== */
 const META=10;
 // app separado ("cliente") para o login do cliente não se misturar com o login do caixa
 let fbApp=null;
@@ -366,33 +367,41 @@ function fb(){
   if(!fbApp)fbApp=firebase.apps.find(a=>a.name==="cliente")||firebase.initializeApp(FIREBASE_CONFIG,"cliente");
   return fbApp;
 }
-let user=null,fid=null,fidUnsub=null,fidAba="entrar",usarPremio=false,nomeNovo="",criandoFid=false,fidMsg="";
+let user=null,fid=null,fidUnsub=null,fidAba="entrar",usarPremio={G:false,P:false},nomeNovo="",criandoFid=false,fidMsg="";
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const premios=()=>fid?Math.max(0,Math.floor((Number(fid.pizzas)||0)/META)-(Number(fid.resgatadas)||0)):0;
-const pizzasNoCarrinho=()=>cart.filter(c=>!c.sem).reduce((s,c)=>s+c.qtd,0);
-function descontoPremio(){
-  if(!usarPremio||!user||premios()<1)return 0;
-  const ps=cart.filter(c=>!c.sem);
-  return ps.length?Math.max(...ps.map(c=>c.price)):0;
-}
+// contagem por tamanho (pedidos antigos, sem tamanho separado, contam como grande)
+const N=v=>Number(v)||0;
+const qtdTam=t=>fid?(t==="P"?N(fid.pizzasP):Math.max(0,N(fid.pizzas)-N(fid.pizzasP))):0;
+const resgTam=t=>fid?(t==="P"?N(fid.resgatadasP):Math.max(0,N(fid.resgatadas)-N(fid.resgatadasP))):0;
+const premiosTam=t=>fid?Math.max(0,Math.floor(qtdTam(t)/META)-resgTam(t)):0;
+const premios=()=>premiosTam("G")+premiosTam("P");
+const pizzasNoCarrinho=t=>cart.filter(c=>!c.sem&&(!t||c.tam===t)).reduce((s,c)=>s+c.qtd,0);
+const maiorPreco=t=>{const ps=cart.filter(c=>!c.sem&&c.tam===t);return ps.length?Math.max(...ps.map(c=>c.price)):0};
+const usaTam=t=>!!(usarPremio[t]&&user&&premiosTam(t)>0&&pizzasNoCarrinho(t)>0);
+function descontoPremio(){return (usaTam("G")?maiorPreco("G"):0)+(usaTam("P")?maiorPreco("P"):0)}
 function renderFidCart(){
   const box=$("#fidCart");if(!box)return;
   const n=pizzasNoCarrinho();
   if(!user){box.innerHTML=n?'<p class="fidnote">⭐ Tem cartão fidelidade? <button class="link" id="fidAbrir2">Entre na sua conta</button> para este pedido contar no seu cartão.</p>':"";return}
   let h="";
-  if(premios()>0&&n>0){
-    const d=Math.max(...cart.filter(c=>!c.sem).map(c=>c.price));
-    h+=`<label class="chk"><input type="checkbox" id="usaPremio"${usarPremio?" checked":""}> 🎁 Usar minha pizza grátis (−${R(d)})</label>`;
-  }
-  const soma=Math.max(0,n-(descontoPremio()?1:0));
-  if(soma)h+=`<p class="fidnote">⭐ Este pedido soma <b>${soma} ${soma>1?"pizzas":"pizza"}</b> no seu cartão fidelidade quando a pizzaria confirmar.</p>`;
+  ["G","P"].forEach(t=>{
+    if(premiosTam(t)<1)return;
+    const nome=t==="G"?"grande":"pequena";
+    if(pizzasNoCarrinho(t)>0)h+=`<label class="chk"><input type="checkbox" class="usaPremio" data-t="${t}"${usarPremio[t]?" checked":""}> 🎁 Usar minha pizza ${nome} grátis (−${R(maiorPreco(t))})</label>`;
+    else h+=`<p class="fidnote">🎁 Você tem pizza <b>${nome}</b> grátis. Para usar, coloque uma pizza ${nome} no pedido.</p>`;
+  });
+  const sg=Math.max(0,pizzasNoCarrinho("G")-(usaTam("G")?1:0)),sp=Math.max(0,pizzasNoCarrinho("P")-(usaTam("P")?1:0));
+  const partes=[];
+  if(sg)partes.push(`<b>${sg} ${sg>1?"grandes":"grande"}</b>`);
+  if(sp)partes.push(`<b>${sp} ${sp>1?"pequenas":"pequena"}</b>`);
+  if(partes.length)h+=`<p class="fidnote">⭐ Este pedido soma ${partes.join(" e ")} no seu cartão fidelidade quando a pizzaria confirmar.</p>`;
   box.innerHTML=h;
 }
 function pintaBtn(){
   const b=$("#fidBtn");
   if(user&&fid){
-    const pr=premios();
-    b.textContent=pr?"🎁 Pizza grátis!":"⭐ "+((Number(fid.pizzas)||0)%META)+"/"+META;
+    const pr=premios(),g=qtdTam("G")%META,pq=qtdTam("P")%META;
+    b.textContent=pr?"🎁 Pizza grátis!":"⭐ G "+g+"/"+META+" · P "+pq+"/"+META;
     b.classList.toggle("premio",pr>0);
   }else{b.textContent="⭐ Fidelidade";b.classList.remove("premio")}
 }
@@ -401,7 +410,7 @@ function pintaFid(){
   const box=$("#fidBody");
   if(!user){
     const em=($("#fEmail")||{}).value||"",cria=fidAba==="criar";
-    box.innerHTML=`<p>A cada <b>${META} pizzas</b> que você pede, ganha <b>1 pizza grátis</b>! 🍕</p>
+    box.innerHTML=`<p>A cada <b>${META} pizzas grandes</b>, ganha <b>1 grande grátis</b>. A cada <b>${META} pequenas</b>, ganha <b>1 pequena grátis</b>! 🍕</p>
     <div class="seg" id="fidAbas"><button data-fa="entrar" aria-pressed="${!cria}">Já tenho conta</button><button data-fa="criar" aria-pressed="${cria}">Criar conta</button></div>
     ${cria?'<input class="field" id="fNome" placeholder="Seu nome" autocomplete="name">':""}
     <input class="field" id="fEmail" type="email" inputmode="email" autocapitalize="off" autocorrect="off" placeholder="Seu e-mail" autocomplete="email" value="${esc(em)}">
@@ -412,16 +421,24 @@ function pintaFid(){
     return;
   }
   if(!fid){box.innerHTML='<p>Carregando seu cartão…</p><button class="link" id="fSair">Sair da conta</button>';return}
-  const p=Number(fid.pizzas)||0,prog=p%META,falta=META-prog,pr=premios();
-  let st="";for(let i=1;i<=META;i++)st+=`<div class="stamp${i<=prog?" on":""}">${i<=prog?"🍕":i}</div>`;
-  box.innerHTML=`<p style="margin:10px 0 0">Olá, <b>${esc(fid.nome||user.displayName||"cliente")}</b>!</p>
-  <div class="fidcard">
-    <div style="display:flex;justify-content:space-between;align-items:center"><b class="disp" style="font-size:18px">Seu cartão</b><b class="disp" style="font-size:22px;color:var(--red)">${prog}/${META}</b></div>
+  const cartao=t=>{
+    const q=qtdTam(t),prog=q%META,falta=META-prog,nome=t==="G"?"grande":"pequena",plural=t==="G"?"grandes":"pequenas";
+    let st="";for(let i=1;i<=META;i++)st+=`<div class="stamp${i<=prog?" on":""}">${i<=prog?"🍕":i}</div>`;
+    return `<div class="fidcard">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b class="disp" style="font-size:18px">Pizzas ${plural}</b><b class="disp" style="font-size:22px;color:var(--red)">${prog}/${META}</b></div>
     <div class="stamps">${st}</div>
-    <p style="margin:0">Faltam <b>${falta} ${falta>1?"pizzas":"pizza"}</b> para a próxima grátis.</p>
-  </div>
-  ${pr?`<div class="prize">🎁 Você tem ${pr} ${pr>1?"pizzas grátis":"pizza grátis"}! Para usar, monte seu pedido e marque “Usar minha pizza grátis”.</div>`:""}
-  <p class="fidnote">Você já pediu <b>${p} ${p===1?"pizza":"pizzas"}</b> com a gente${Number(fid.resgatadas)?" e já ganhou "+fid.resgatadas+" grátis":""}. As pizzas entram no cartão quando a pizzaria confirma o pedido. Faça o pedido com a conta aberta para contar.</p>
+    <p style="margin:0">Faltam <b>${falta} ${falta>1?plural:nome}</b> para ganhar <b>1 ${nome} grátis</b>.</p>
+  </div>`;
+  };
+  const pg=premiosTam("G"),pp=premiosTam("P"),tg=qtdTam("G"),tp=qtdTam("P");
+  const ganhos=[];
+  if(pg)ganhos.push(pg+(pg>1?" pizzas grandes grátis":" pizza grande grátis"));
+  if(pp)ganhos.push(pp+(pp>1?" pizzas pequenas grátis":" pizza pequena grátis"));
+  box.innerHTML=`<p style="margin:10px 0 0">Olá, <b>${esc(fid.nome||user.displayName||"cliente")}</b>!</p>
+  ${cartao("G")}
+  ${cartao("P")}
+  ${ganhos.length?`<div class="prize">🎁 Você tem ${ganhos.join(" e ")}! Para usar, monte seu pedido com uma pizza do mesmo tamanho e marque “Usar minha pizza grátis”.</div>`:""}
+  <p class="fidnote">Grande conta para grande e pequena conta para pequena. Você já pediu <b>${tg} ${tg===1?"grande":"grandes"}</b> e <b>${tp} ${tp===1?"pequena":"pequenas"}</b> com a gente. As pizzas entram no cartão quando a pizzaria confirma o pedido. Faça o pedido com a conta aberta para contar.</p>
   <p class="fidnote">Conta: ${esc(user.email||"")}</p>
   <button class="btn red" id="fSair" style="width:100%">Sair da conta</button>`;
 }
@@ -438,14 +455,14 @@ function erroAuth(e){
 function avisoFid(t){fidMsg=t||"";const p=$("#fErr");if(p){p.textContent=fidMsg;p.hidden=!fidMsg}}
 function criaFid(u){
   if(criandoFid)return;criandoFid=true;
-  fb().firestore().collection("fidelidade").doc(u.uid).set({nome:(nomeNovo||u.displayName||"").slice(0,80),email:u.email||"",pizzas:0,resgatadas:0,t:Date.now()})
+  fb().firestore().collection("fidelidade").doc(u.uid).set({nome:(nomeNovo||u.displayName||"").slice(0,80),email:u.email||"",pizzas:0,resgatadas:0,pizzasG:0,pizzasP:0,resgatadasG:0,resgatadasP:0,t:Date.now()})
     .catch(()=>{}).then(()=>{criandoFid=false});
 }
 function iniciaFid(){
   let auth;
   try{auth=fb().auth();auth.languageCode="pt"}catch(e){return}
   auth.onAuthStateChanged(u=>{
-    user=u||null;fid=null;usarPremio=false;
+    user=u||null;fid=null;usarPremio={G:false,P:false};
     if(fidUnsub){fidUnsub();fidUnsub=null}
     if(u){
       fidUnsub=fb().firestore().collection("fidelidade").doc(u.uid).onSnapshot(s=>{

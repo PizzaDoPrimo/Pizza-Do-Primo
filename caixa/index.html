@@ -405,7 +405,7 @@ function blocoPed(p,acoes){
     p.end?'Endereço: '+p.end:'',
     p.obs?'Obs: '+p.obs:'',
     p.cliente?'⭐ Cliente Fidelidade'+(p.clienteEmail?' ('+p.clienteEmail+')':'')+' · as pizzas somam no cartão ao confirmar':'',
-    p.usarPremio?'🎁 QUER USAR A PIZZA GRÁTIS do fidelidade (desconto de '+brl(p.desconto)+' já no total)':'',
+    p.usarPremio?'🎁 QUER USAR A PIZZA GRÁTIS do fidelidade: '+premioTxt(p)+' (desconto de '+brl(p.desconto)+' já no total)':'',
     pad(dt.getHours())+':'+pad(dt.getMinutes())+' · '+(STATUS[p.status]||p.status||'')
   ];
   linhas.filter(Boolean).forEach(x=>{const s=document.createElement('small');s.textContent=x;d.appendChild(s)});
@@ -469,25 +469,51 @@ function contaBordas(itens){
   });
   return o;
 }
-const META_FID=10; // a cada 10 pizzas, 1 grátis
+const META_FID=10; // a cada 10 grandes, 1 grande grátis; a cada 10 pequenas, 1 pequena grátis
+function contaPizzasTam(itens,tam){
+  let n=0;
+  (itens||[]).forEach(x=>{
+    const m=/^(\d+)x\s/.exec(String(x));
+    if(m&&String(x).includes('('+tam+')'))n+=parseInt(m[1],10);
+  });
+  return n;
+}
+// pedidos antigos (antes de separar por tamanho) valiam como grande
+function premiosPedido(p){
+  if(!p.usarPremio)return {G:0,P:0};
+  if(p.premioG==null&&p.premioP==null)return {G:1,P:0};
+  return {G:p.premioG?1:0,P:p.premioP?1:0};
+}
+function premioTxt(p){
+  const u=premiosPedido(p),t=[];
+  if(u.G)t.push('1 GRANDE');if(u.P)t.push('1 PEQUENA');
+  return t.join(' + ');
+}
+const N=v=>Number(v)||0;
 async function confirmar(p){
   const f=/pix/i.test(p.pagamento||'')?'Pix':/cart/i.test(p.pagamento||'')?'Cartão':/dinheiro/i.test(p.pagamento||'')?'Dinheiro':'App/iFood';
-  const nPz=contaPizzas(p.itens),usa=!!p.usarPremio;
+  const nPz=contaPizzas(p.itens),nG=contaPizzasTam(p.itens,'Grande'),nP=contaPizzasTam(p.itens,'Pequena');
+  const u=premiosPedido(p),usa=!!(u.G||u.P);
   const fidRef=p.cliente?db.collection('fidelidade').doc(String(p.cliente)):null;
   if(fidRef&&usa){
     try{
       const s=await fidRef.get(),d=s.exists?s.data():{};
-      const disp=Math.floor((Number(d.pizzas)||0)/META_FID)-(Number(d.resgatadas)||0);
-      if(disp<1&&!window.confirm('Atenção: pelo cartão fidelidade, esse cliente NÃO tem pizza grátis disponível. Confirmar mesmo assim, com o desconto de '+brl(p.desconto)+'?'))return;
+      const tP=N(d.pizzasP),tG=Math.max(0,N(d.pizzas)-tP),rP=N(d.resgatadasP),rG=Math.max(0,N(d.resgatadas)-rP);
+      const dispG=Math.floor(tG/META_FID)-rG,dispP=Math.floor(tP/META_FID)-rP;
+      const falta=[];
+      if(u.G&&dispG<1)falta.push('pizza GRANDE');
+      if(u.P&&dispP<1)falta.push('pizza PEQUENA');
+      if(falta.length&&!window.confirm('Atenção: pelo cartão fidelidade, esse cliente NÃO tem '+falta.join(' nem ')+' grátis disponível. Confirmar mesmo assim, com o desconto de '+brl(p.desconto)+'?'))return;
     }catch(e){}
   }
-  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido '+(p.num?p.num+' ':'')+'do cardápio: '+(p.nome||'cliente')+(usa?' (pizza grátis fidelidade)':''),forma:f,pizzas:nPz,bordas:contaBordas(p.itens),por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
+  const lan={dia:hoje(),tipo:'entrada',valor:p.total,desc:'Pedido '+(p.num?p.num+' ':'')+'do cardápio: '+(p.nome||'cliente')+(usa?' (pizza grátis fidelidade: '+premioTxt(p).toLowerCase()+')':''),forma:f,pizzas:nPz,bordas:contaBordas(p.itens),por:$('nome').value.trim()||'—',t:Date.now(),pedido:p.id};
   const ok=await mudaStatus(p,'confirmado',b=>b.set(db.collection(base+'/lancamentos').doc('pedido_'+p.id),lan));
   if(ok&&fidRef){
-    // a pizza grátis não conta como pizza paga
+    // a pizza grátis não conta como pizza paga; grande soma em grande, pequena em pequena
     const inc=firebase.firestore.FieldValue.increment;
-    const o={pizzas:inc(Math.max(0,nPz-(usa?1:0))),pedidos:inc(1),gasto:inc(Number(p.total)||0),ultimoPedido:Date.now()};
-    if(usa)o.resgatadas=inc(1);
+    const g=Math.max(0,nG-u.G),pq=Math.max(0,nP-u.P);
+    const o={pizzas:inc(g+pq),pizzasG:inc(g),pizzasP:inc(pq),pedidos:inc(1),gasto:inc(Number(p.total)||0),ultimoPedido:Date.now()};
+    if(usa){o.resgatadas=inc(u.G+u.P);if(u.G)o.resgatadasG=inc(1);if(u.P)o.resgatadasP=inc(1)}
     try{await fidRef.set(o,{merge:true})}
     catch(e){msg('Pedido confirmado, mas não consegui somar no cartão fidelidade: '+(e.message||e.code))}
   }
@@ -525,6 +551,7 @@ async function carregaRanking(){
       const info=[];
       if(c.email)info.push(c.email);
       if(Number(c.pedidos))info.push(c.pedidos+(Number(c.pedidos)===1?' pedido':' pedidos'));
+      {const tP=N(c.pizzasP),tG=Math.max(0,N(c.pizzas)-tP);info.push(tG+(tG===1?' grande':' grandes')+' · '+tP+(tP===1?' pequena':' pequenas'))}
       if(Number(c.resgatadas))info.push(c.resgatadas+' grátis já usada'+(Number(c.resgatadas)>1?'s':''));
       if(c.ultimoPedido){const d=new Date(c.ultimoPedido);info.push('último: '+pad(d.getDate())+'/'+pad(d.getMonth()+1))}
       const sm=document.createElement('small');sm.textContent=info.join(' · ');
