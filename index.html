@@ -263,17 +263,28 @@ function ajustaTipo(){
   $("#end").hidden=mesa;$("#pessoas").hidden=!mesa;
   $("#fone").placeholder=mesa?"Seu telefone (opcional)":"Seu telefone (WhatsApp)";
 }
-/* ===== Horário: pedidos só a partir das 19h (horário de Tocantins) ===== */
-const ABRE=19;
+/* ===== Horário: pedidos das 19h em diante, enquanto a chave do caixa estiver aberta ===== */
+const ABRE=19,FECHA_MANHA=6;
+let fechadoAte=0;
 function horaLocal(){
   try{return parseInt(new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Araguaina",hour:"2-digit",hour12:false}).format(new Date()),10)%24}
   catch(e){return new Date().getHours()}
 }
-function abertoAgora(){return horaLocal()>=ABRE}
+const cedo=()=>{const h=horaLocal();return h>=FECHA_MANHA&&h<ABRE};
+const chaveFechada=()=>Number(fechadoAte||0)>Date.now();
+function abertoAgora(){return !cedo()&&!chaveFechada()}
 function pintaHorario(){
-  const ab=abertoAgora(),b=$("#send");
-  $("#horario").hidden=ab;
-  if(b&&b.textContent!=="Enviando…"){b.textContent=ab?"Enviar pedido":"Pedidos a partir das 19h";b.style.opacity=ab?"":"0.6"}
+  const ab=abertoAgora(),b=$("#send"),av=$("#horario");
+  av.hidden=ab;
+  if(!ab)av.textContent=cedo()
+    ?"🕖 Abrimos às 19h. Os pedidos só podem ser feitos a partir das 19h, mas você já pode ver o cardápio e montar seu pedido."
+    :"🔴 Estamos fechados agora e não estamos recebendo pedidos. Voltamos amanhã às 19h!";
+  if(b&&b.textContent!=="Enviando…"){b.textContent=ab?"Enviar pedido":(cedo()?"Pedidos a partir das 19h":"Estamos fechados");b.style.opacity=ab?"":"0.6"}
+}
+function ouveChave(){
+  try{
+    fb().firestore().collection("config").doc("loja").onSnapshot(s=>{fechadoAte=s.exists?Number(s.data().fechadoAte||0):0;pintaHorario()},()=>{});
+  }catch(e){setTimeout(ouveChave,3000)}
 }
 pintaHorario();setInterval(pintaHorario,30000);
 async function enviar(btn){
@@ -356,7 +367,7 @@ document.addEventListener("click",e=>{
   else if(t.id==="novo"){location.reload()}
   else if(t.id==="send"){
     if(!cart.length)return;
-    if(!abertoAgora()){$("#err").textContent="Ainda não abrimos. Os pedidos são a partir das 19h.";$("#err").hidden=false;pintaHorario();return}
+    if(!abertoAgora()){$("#err").textContent=cedo()?"Ainda não abrimos. Os pedidos são a partir das 19h.":"Estamos fechados agora. Voltamos amanhã às 19h.";$("#err").hidden=false;pintaHorario();return}
     if(tipoPed==="mesa"){
       const n=parseInt($("#pessoas").value,10);
       if(!(n>=1&&n<=50)){$("#err").textContent="Informe a quantidade de pessoas na mesa.";$("#err").hidden=false;$("#pessoas").focus();return}
@@ -528,6 +539,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest&&e.target.closest("#fidBody")&&e.target.tagName==="INPUT"){const b=$("#fEntrar");if(b&&!b.disabled)b.click()}});
 iniciaFid();
+ouveChave();
 render();
 </script>
 </body>

@@ -27,6 +27,12 @@ service cloud.firestore {
       allow read, write: if equipe();
     }
 
+    // Chave Aberto/Fechado da loja: todo mundo lê (o cardápio), só a equipe muda (o caixa)
+    match /config/loja {
+      allow read: if true;
+      allow write: if equipe();
+    }
+
     // Cartão fidelidade: o cliente só vê o dele e só cria zerado;
     // quem soma as pizzas é o caixa
     match /fidelidade/{uid} {

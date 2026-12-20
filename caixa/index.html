@@ -80,6 +80,7 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
   <div id="conex" style="font-size:13px;color:var(--mut)">● Conectando…</div>
   <button id="som" class="ghost" style="flex:0 0 auto;width:auto;padding:8px 12px;font-size:13px">🔔 Som ligado</button>
 </div>
+<button id="chaveLoja" type="button" style="margin:0 0 10px;padding:14px;font-size:16px;font-weight:800;background:var(--bg);color:var(--tx);border:1px solid var(--bd)">Carregando a chave da loja…</button>
 <div id="alerta" style="display:none;background:var(--ac);color:#fff;border-radius:12px;padding:14px;font-weight:700;text-align:center;margin-bottom:10px;cursor:pointer"></div>
 
 <div class="row" id="abas" style="margin-bottom:12px;gap:6px">
@@ -668,6 +669,44 @@ function aplicaPeds(s,silencioso){
     setTimeout(()=>{if(somLigado&&novos.some(id=>pedMap[id]&&pedMap[id].status==='novo'))beep()},30000);
   }
 }
+// ===== Chave Aberto/Fechado do cardápio =====
+// Fechar vale até as 6h da manhã seguinte; no outro dia, às 19h, o cardápio abre sozinho de novo.
+let lojaCfg={fechadoAte:0},unsubLoja=null;
+function horaTO(){
+  try{return parseInt(new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Araguaina',hour:'2-digit',hour12:false}).format(new Date()),10)%24}
+  catch(e){return new Date().getHours()}
+}
+function proximas6h(){
+  // Tocantins é UTC-3 o ano todo: 6h de lá = 9h UTC
+  const d=new Date();d.setUTCMinutes(0,0,0);d.setUTCHours(9);
+  if(d.getTime()<=Date.now())d.setUTCDate(d.getUTCDate()+1);
+  return d.getTime();
+}
+function lojaFechada(){return Number(lojaCfg.fechadoAte||0)>Date.now()}
+function pintaChave(){
+  const b=$('chaveLoja'),h=horaTO(),antes=h>=6&&h<19;
+  if(lojaFechada()){
+    b.textContent='🔴 FECHADO · não está recebendo pedidos (toque para abrir)';
+    b.style.background='#c62828';b.style.color='#fff';b.style.borderColor='#c62828';
+  }else{
+    b.textContent=antes?'🟢 Chave aberta · o cardápio abre sozinho às 19h (toque para fechar hoje)':'🟢 ABERTO · recebendo pedidos (toque para fechar)';
+    b.style.background='#2e7d32';b.style.color='#fff';b.style.borderColor='#2e7d32';
+  }
+}
+function subscribeLoja(){
+  if(unsubLoja)return;
+  unsubLoja=db.collection('config').doc('loja').onSnapshot(s=>{lojaCfg=s.exists?s.data():{fechadoAte:0};pintaChave()},
+    e=>{$('chaveLoja').textContent='⚠️ Chave da loja indisponível ('+(e.code||'erro')+')'});
+}
+$('chaveLoja').addEventListener('click',async()=>{
+  if(!db||!logado)return;
+  const fechar=!lojaFechada();
+  if(fechar&&!window.confirm('Fechar a loja agora? O cardápio para de aceitar pedidos e só abre de novo amanhã às 19h (ou quando você tocar aqui de novo).'))return;
+  try{
+    await db.collection('config').doc('loja').set({fechadoAte:fechar?proximas6h():0,por:$('nome').value.trim()||'—',t:Date.now()});
+  }catch(e){msg('Não consegui mudar a chave da loja: '+(e.message||e.code))}
+});
+setInterval(()=>{if(logado)pintaChave()},30000);
 function subscribePeds(silencioso){
   if(unsubPeds){unsubPeds();unsubPeds=null}
   if(silencioso){vistos=new Set();pedMap={}}
@@ -717,8 +756,8 @@ setInterval(()=>{if(logado&&document.visibilityState==='visible')confere()},3000
     respondeu=true;
     $('cardLogin').style.display=u?'none':'block';
     $('app').style.display=u?'block':'none';
-    if(u&&!logado){logado=true;msg('');subscribePeds(true);subscribe();subscribeResumo();pedeTela()}
-    if(!u&&logado){logado=false;unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();if(unsubRes){unsubRes();unsubRes=null}items=[];pedMap={};render();renderPeds()}
+    if(u&&!logado){logado=true;msg('');subscribePeds(true);subscribeLoja();subscribe();subscribeResumo();pedeTela()}
+    if(!u&&logado){logado=false;if(unsubLoja){unsubLoja();unsubLoja=null}unsubs.forEach(x=>x());unsubs=[];if(unsubPeds)unsubPeds();if(unsubRes){unsubRes();unsubRes=null}items=[];pedMap={};render();renderPeds()}
   },e=>msg('Erro de login: '+(e.code||e.message)));
   // O login vale só enquanto o app está aberto: ao abrir de novo, pede e-mail e senha.
   let p=Promise.resolve();
