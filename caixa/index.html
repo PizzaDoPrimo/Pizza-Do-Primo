@@ -592,10 +592,11 @@ function beep(){
   const t0=audioCtx.currentTime;
   // Toque alto e agudo (onda quadrada, ganho máximo, tom alternado) para chamar atenção
   const comp=audioCtx.createDynamicsCompressor();
-  const mestre=audioCtx.createGain();mestre.gain.value=1;
+  const mestre=audioCtx.createGain();mestre.gain.value=0.6;
   comp.connect(mestre);mestre.connect(audioCtx.destination);
-  for(let i=0;i<8;i++){
-    const dt=i*0.28,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  // Só 2 bipes curtos por toque (antes eram 8)
+  for(let i=0;i<2;i++){
+    const dt=i*0.3,o=audioCtx.createOscillator(),g=audioCtx.createGain();
     o.type='square';o.frequency.value=i%2?1175:1568;
     g.gain.setValueAtTime(0.0001,t0+dt);
     g.gain.linearRampToValueAtTime(1,t0+dt+0.01);
@@ -617,8 +618,6 @@ function atualizaAlerta(n){
   const el=$('alerta');
   el.style.display=(n>0&&abaAtual!=='ped')?'block':'none';
   el.textContent='🔔 '+n+(n===1?' pedido novo':' pedidos novos')+' · toque para ver';
-  if(n>0&&!lembrete){lembrete=setInterval(()=>{if(somLigado)beep()},20000)}
-  if(n===0&&lembrete){clearInterval(lembrete);lembrete=null}
 }
 $('alerta').addEventListener('click',()=>document.querySelector('#abas button[data-a=ped]').click());
 async function pedeTela(){
@@ -635,7 +634,12 @@ function aplicaPeds(s,silencioso){
   let chegou=false;
   ids.forEach(id=>{if(!vistos.has(id)){vistos.add(id);if(!silencioso)chegou=true}});
   renderPeds();
-  if(chegou&&somLigado)beep();
+  if(chegou&&somLigado){
+    // Toca 1 vez quando o pedido chega e, se ainda não foi confirmado, só mais 1 vez depois de 30 s. Depois fica em silêncio.
+    const novos=ids.slice();
+    beep();
+    setTimeout(()=>{if(somLigado&&novos.some(id=>pedMap[id]&&pedMap[id].status==='novo'))beep()},30000);
+  }
 }
 function subscribePeds(silencioso){
   if(unsubPeds){unsubPeds();unsubPeds=null}
