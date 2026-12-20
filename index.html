@@ -88,6 +88,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .stamps{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
 .stamp{aspect-ratio:1/1;border-radius:50%;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;font:800 16px "Baloo 2",sans-serif;color:var(--mute);background:var(--bg)}
 .stamp.on{border:2px solid var(--red);background:var(--yellow);font-size:26px}
+.horario{background:var(--red);color:#fff;text-align:center;font-weight:800;padding:10px 14px;border-radius:12px;margin:12px auto 0;max-width:640px}
+.horario[hidden]{display:none}
 .prize{background:var(--green);color:#fff;border-radius:12px;padding:12px 14px;font-weight:800;margin:10px 0}
 .fidnote{font-size:14px;color:var(--mute);margin:8px 0}
 .link{background:none;border:0;color:var(--red);font:800 14px Nunito,sans-serif;text-decoration:underline;cursor:pointer;padding:6px 0}
@@ -102,6 +104,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
   <p>Sabor em cada fatia!</p>
   <button class="fidbtn" id="fidBtn" aria-haspopup="dialog">⭐ Fidelidade</button>
 </header>
+<div class="horario" id="horario" hidden>🕖 Abrimos às 19h. Os pedidos só podem ser feitos a partir das 19h, mas você já pode ver o cardápio e montar seu pedido.</div>
 
 <main class="wrap">
   <div class="ctrl">
@@ -260,6 +263,19 @@ function ajustaTipo(){
   $("#end").hidden=mesa;$("#pessoas").hidden=!mesa;
   $("#fone").placeholder=mesa?"Seu telefone (opcional)":"Seu telefone (WhatsApp)";
 }
+/* ===== Horário: pedidos só a partir das 19h (horário de Tocantins) ===== */
+const ABRE=19;
+function horaLocal(){
+  try{return parseInt(new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Araguaina",hour:"2-digit",hour12:false}).format(new Date()),10)%24}
+  catch(e){return new Date().getHours()}
+}
+function abertoAgora(){return horaLocal()>=ABRE}
+function pintaHorario(){
+  const ab=abertoAgora(),b=$("#send");
+  $("#horario").hidden=ab;
+  if(b&&b.textContent!=="Enviando…"){b.textContent=ab?"Enviar pedido":"Pedidos a partir das 19h";b.style.opacity=ab?"":"0.6"}
+}
+pintaHorario();setInterval(pintaHorario,30000);
 async function enviar(btn){
   const itens=cart.map(c=>`${c.qtd}x ${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"} – ${R(sub(c))}`);
   const desc=descontoPremio();
@@ -340,6 +356,7 @@ document.addEventListener("click",e=>{
   else if(t.id==="novo"){location.reload()}
   else if(t.id==="send"){
     if(!cart.length)return;
+    if(!abertoAgora()){$("#err").textContent="Ainda não abrimos. Os pedidos são a partir das 19h.";$("#err").hidden=false;pintaHorario();return}
     if(tipoPed==="mesa"){
       const n=parseInt($("#pessoas").value,10);
       if(!(n>=1&&n<=50)){$("#err").textContent="Informe a quantidade de pessoas na mesa.";$("#err").hidden=false;$("#pessoas").focus();return}
