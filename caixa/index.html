@@ -620,7 +620,7 @@ function beep(){
   const t0=audioCtx.currentTime;
   // Toque alto e agudo (onda quadrada, ganho máximo, tom alternado) para chamar atenção
   const comp=audioCtx.createDynamicsCompressor();
-  const mestre=audioCtx.createGain();mestre.gain.value=0.6;
+  const mestre=audioCtx.createGain();mestre.gain.value=1;
   comp.connect(mestre);mestre.connect(audioCtx.destination);
   // Só 2 bipes curtos por toque (antes eram 8)
   for(let i=0;i<2;i++){
