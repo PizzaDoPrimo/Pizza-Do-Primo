@@ -94,6 +94,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .stamp.on{border:2px solid var(--red);background:var(--yellow);font-size:26px}
 .horario{background:var(--red);color:#fff;text-align:center;font-weight:800;padding:10px 14px;border-radius:12px;margin:12px auto 0;max-width:640px}
 .horario[hidden]{display:none}
+.promo{background:var(--yellow);color:#3a3210;border:2px solid var(--red);border-radius:14px;padding:12px 14px;margin:12px 0 0}
+.promo[hidden]{display:none}
+.promo b{display:block;font:800 20px/1.2 "Baloo 2",sans-serif;color:#b3220f}
+.promo p{margin:4px 0 0;font-weight:800}
+.price s{display:block;font-size:14px;font-weight:600;color:var(--mute)}
 .prize{background:var(--green);color:#fff;border-radius:12px;padding:12px 14px;font-weight:800;margin:10px 0}
 .fidnote{font-size:14px;color:var(--mute);margin:8px 0}
 .link{background:none;border:0;color:var(--red);font:800 14px Nunito,sans-serif;text-decoration:underline;cursor:pointer;padding:6px 0}
@@ -111,6 +116,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 <div class="horario" id="horario" hidden>🕖 Abrimos às 19h. Os pedidos só podem ser feitos a partir das 19h, mas você já pode ver o cardápio e montar seu pedido.</div>
 
 <main class="wrap">
+  <section class="promo" id="promo" aria-label="Promoções" hidden></section>
   <div class="ctrl">
     <div class="seg" id="modo">
       <button data-m="inteira" aria-pressed="true">Pizza inteira</button>
@@ -211,7 +217,52 @@ const BORDAS=[["Borda de Catupiry",10],["Borda de Cheddar",10]];
 const $=s=>document.querySelector(s);
 const R=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 // preço da pequena = metade do da grande
-const preco=(p,t)=>t==="G"?p[2]:p[2]/2;
+const precoBase=(p,t)=>t==="G"?p[2]:p[2]/2;
+/* ===== Promoções: criadas no caixa (config/loja > promos) ===== */
+let promos={};
+const promosAtivas=()=>Object.values(promos||{}).filter(x=>x&&x.ativa&&(!x.ate||Number(x.ate)>Date.now())).sort((a,b)=>(a.t||0)-(b.t||0));
+// vale o menor preço; uma promoção nunca deixa o sabor mais caro
+function preco(p,t){
+  let v=precoBase(p,t);
+  promosAtivas().forEach(x=>{const n=Number(x.valor);if(x.tipo==="preco"&&x.tam===t&&n>0&&(x.sabores||[]).includes(p[0]))v=Math.min(v,n)});
+  return v;
+}
+const precoHtml=(p,t)=>{const b=precoBase(p,t),v=preco(p,t);return (v<b?`<s>${R(b)}</s>`:"")+R(v)};
+// preço de cada item do carrinho, sempre calculado na hora (a promoção pode começar ou acabar com o pedido aberto)
+const unit=c=>c.sem?c.price:c.ids.reduce((s,id)=>s+preco(MENU.find(p=>p[0]===id),c.tam)/c.ids.length,0);
+const emPromo=c=>!c.sem&&c.ids.some(id=>{const p=MENU.find(x=>x[0]===id);return preco(p,c.tam)<precoBase(p,c.tam)});
+// borda grátis: uma por pizza dos tamanhos que estão na promoção
+const tamsBorda=()=>["G","P"].filter(t=>promosAtivas().some(x=>x.tipo==="borda"&&(x.tam===t||x.tam==="T")));
+function bordasGratis(){
+  const ts=tamsBorda();if(!ts.length)return 0;
+  const pz=cart.filter(c=>!c.sem&&ts.includes(c.tam)).reduce((s,c)=>s+c.qtd,0);
+  return Math.min(pz,cart.filter(c=>c.sem).reduce((s,c)=>s+c.qtd,0));
+}
+const descontoBorda=()=>bordasGratis()*BORDAS[0][1];
+const txtBorda=()=>{const t=tamsBorda();return t.length===2?"qualquer pizza":t[0]==="G"?"pizza grande":"pizza pequena"};
+function pintaPromo(){
+  const box=$("#promo"),ls=[];
+  const fim=x=>{if(!x.ate)return "";const h=Number(x.ate)-Date.now();if(h<=864e5)return " · só hoje";
+    // vale até as 6h da manhã seguinte ao último dia
+    return " · até "+new Date(Number(x.ate)-12*36e5).toLocaleDateString("pt-BR",{timeZone:"America/Araguaina",day:"2-digit",month:"2-digit"})};
+  promosAtivas().forEach(x=>{
+    if(x.tipo==="borda"){ls.push("Borda recheada grátis na "+(x.tam==="T"?"pizza grande ou pequena":x.tam==="G"?"pizza grande":"pizza pequena")+fim(x));return}
+    const ps=MENU.filter(p=>(x.sabores||[]).includes(p[0])&&!esgotado(p[0])&&Number(x.valor)<precoBase(p,x.tam));
+    if(!ps.length)return;
+    const n=ps.map(p=>p[1]),nomes=n.length>1?n.slice(0,-1).join(", ")+" e "+n[n.length-1]:n[0];
+    const bs=[...new Set(ps.map(p=>precoBase(p,x.tam)))];
+    ls.push(nomes+" ("+tamNome(x.tam).toLowerCase()+")"+(bs.length===1?" de "+R(bs[0]):"")+" por "+R(Number(x.valor))+fim(x));
+  });
+  box.hidden=!ls.length;
+  box.innerHTML=ls.length?"<b>🎉 "+(ls.length>1?"Promoções":"Promoção")+"</b>"+ls.map(l=>"<p>"+l+"</p>").join(""):"";
+}
+let promoAntes="";
+function confereProm(){
+  const a=JSON.stringify(promosAtivas());
+  if(a===promoAntes)return;
+  promoAntes=a;render();updateBar();
+  if($("#sheet").classList.contains("open"))renderCart();
+}
 let modo="inteira",tam="G",halves=[],cart=[];
 
 function render(){
@@ -231,11 +282,11 @@ function render(){
     </article>`;
     return `<article class="item${sel?" sel":""}">
       <h3><span>${p[0]}</span>${p[1]}</h3>
-      <div class="price">${R(preco(p,tam))}</div>
+      <div class="price">${precoHtml(p,tam)}</div>
       <p>${p[3]}</p>
       <button class="btn${sel?" red":""}" data-id="${p[0]}">${modo==="meio"?(sel?"Tirar":"Escolher metade"):"Adicionar"}</button>
-    </article>`}).join("")+"<h2 class=\"sub\">Bordas recheadas</h2>"+BORDAS.map((b,i)=>`<article class="item"><h3>${b[0].replace("Borda de ","")}</h3><div class="price">${R(b[1])}</div><p>Adicional de borda recheada. Escolha uma para cada pizza.</p><button class="btn" data-b="${i}">Adicionar</button></article>`).join("");
-  renderPanel();
+    </article>`}).join("")+"<h2 class=\"sub\">Bordas recheadas</h2>"+BORDAS.map((b,i)=>`<article class="item"><h3>${b[0].replace("Borda de ","")}</h3><div class="price">${R(b[1])}</div><p>${tamsBorda().length?"🎉 Grátis na promoção: uma por "+txtBorda()+". O desconto entra no pedido.":"Adicional de borda recheada. Escolha uma para cada pizza."}</p><button class="btn" data-b="${i}">Adicionar</button></article>`).join("");
+  renderPanel();pintaPromo();
 }
 function renderPanel(){
   const [a,b]=halves.map(id=>MENU.find(p=>p[0]===id));
@@ -247,28 +298,29 @@ function renderPanel(){
   }else{$("#calc").textContent="Escolha os dois sabores";$("#addMeio").hidden=true}
 }
 function tamNome(t){return t==="G"?"Grande":"Pequena"}
-function addCart(label,price,sem){
+function addCart(label,price,sem,ids){
   const k=label+"|"+(sem?"-":tam);
   const ex=cart.find(c=>c.k===k&&c.borda==="");
-  if(ex)ex.qtd++;else cart.push({k,label,tam,price,sem,borda:"",qtd:1});
+  if(ex)ex.qtd++;else cart.push({k,label,tam,price,sem,ids,borda:"",qtd:1});
   updateBar();
 }
-function sub(c){return (c.price+(c.borda?10:0))*c.qtd}
+function sub(c){return (unit(c)+(c.borda?10:0))*c.qtd}
 function updateBar(){
   const q=cart.reduce((s,c)=>s+c.qtd,0),t=totalCart();
   $("#bar").hidden=!q;$("#barQ").textContent=q+(q>1?" itens":" item");$("#barT").textContent=R(t);
 }
 function renderCart(){
+  if(!$("#items"))return; // pedido já enviado
   $("#items").innerHTML=cart.length?cart.map((c,i)=>`<div class="ci">
-    <div class="top"><span>${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"}</span><span>${R(sub(c))}</span></div>
+    <div class="top"><span>${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"}${emPromo(c)?" 🎉":""}</span><span>${R(sub(c))}</span></div>
     
     <span class="q"><button data-i="${i}" data-d="-1" aria-label="Diminuir">−</button>${c.qtd}<button data-i="${i}" data-d="1" aria-label="Aumentar">+</button></span>
-  </div>`).join(""):"<p>Seu pedido está vazio.</p>";
+  </div>`).join("")+(bordasGratis()?`<div class="ci"><div class="top"><span>🎉 Borda grátis (${bordasGratis()})</span><span>−${R(descontoBorda())}</span></div></div>`:""):"<p>Seu pedido está vazio.</p>";
   renderFidCart();
   $("#total").textContent=R(totalCart());
 }
 
-const totalCart=()=>cart.reduce((s,c)=>s+sub(c),0)-descontoPremio();
+const totalCart=()=>cart.reduce((s,c)=>s+sub(c),0)-descontoPremio()-descontoBorda();
 let tipoPed="entrega";
 function ajustaTipo(){
   const mesa=tipoPed==="mesa";
@@ -305,15 +357,17 @@ function ouveChave(){
     fb().firestore().collection("config").doc("loja").onSnapshot(s=>{
       const d=s.exists?s.data():{};
       fechadoAte=Number(d.fechadoAte||0);
-      const antes=JSON.stringify(esgotados);esgotados=d.esgotados||{};
+      const antes=JSON.stringify(esgotados);esgotados=d.esgotados||{};promos=d.promos||{};
       pintaHorario();
       if(JSON.stringify(esgotados)!==antes){render();if($("#sheet").classList.contains("open"))renderCart()}
+      confereProm();
     },()=>{});
   }catch(e){setTimeout(ouveChave,3000)}
 }
-pintaHorario();setInterval(pintaHorario,30000);
+pintaHorario();setInterval(()=>{pintaHorario();confereProm()},30000);
 async function enviar(btn){
-  const itens=cart.map(c=>`${c.qtd}x ${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"} – ${R(sub(c))}`);
+  const itens=cart.map(c=>`${c.qtd}x ${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"} – ${R(sub(c))}${emPromo(c)?" (promoção)":""}`);
+  if(bordasGratis())itens.push("🎉 Promoção borda grátis ("+bordasGratis()+") – −"+R(descontoBorda()));
   const desc=descontoPremio();
   if(usaTam("G"))itens.push("🎁 Pizza grande grátis do Cliente Fidelidade – −"+R(maiorPreco("G")));
   if(usaTam("P"))itens.push("🎁 Pizza pequena grátis do Cliente Fidelidade – −"+R(maiorPreco("P")));
@@ -370,7 +424,7 @@ document.addEventListener("click",e=>{
   else if(t.dataset.id){
     const id=+t.dataset.id,p=MENU.find(x=>x[0]===id);
     if(esgotado(id)){render();return}
-    if(modo==="inteira"){addCart(p[1],preco(p,tam));t.textContent="Adicionado";setTimeout(render,700)}
+    if(modo==="inteira"){addCart(p[1],preco(p,tam),false,[id]);t.textContent="Adicionado";setTimeout(render,700)}
     else{
       if(halves.includes(id))halves=halves.filter(x=>x!==id);
       else if(halves.length<2)halves.push(id);
@@ -381,7 +435,7 @@ document.addEventListener("click",e=>{
   else if(t.id==="addMeio"){
     if(halves.some(esgotado)){render();return}
     const [a,b]=halves.map(id=>MENU.find(p=>p[0]===id));
-    addCart(`Meio a meio: ½ ${a[1]} + ½ ${b[1]}`,preco(a,tam)/2+preco(b,tam)/2);
+    addCart(`Meio a meio: ½ ${a[1]} + ½ ${b[1]}`,preco(a,tam)/2+preco(b,tam)/2,false,[a[0],b[0]]);
     halves=[];render();
   }
   else if(t.id==="bar"||t.closest("#bar")){renderCart();$("#sheet").classList.add("open")}
@@ -404,6 +458,8 @@ document.addEventListener("click",e=>{
       if(!$("#fone").value.trim()){$("#err").textContent="Digite seu telefone para a pizzaria falar com você.";$("#err").hidden=false;$("#fone").focus();return}
     }
     if(!$("#pag").value){$("#err").textContent="Escolha a forma de pagamento.";$("#err").hidden=false;$("#pag").focus();return}
+    {const antes=$("#total").textContent;renderCart();updateBar();
+     if($("#total").textContent!==antes){$("#err").textContent="O preço mudou porque uma promoção começou ou acabou. Confira o novo total e toque em Enviar de novo.";$("#err").hidden=false;return}}
     $("#err").hidden=true;
     enviar(t);
   }
@@ -432,7 +488,7 @@ const resgTam=t=>fid?(t==="P"?N(fid.resgatadasP):Math.max(0,N(fid.resgatadas)-N(
 const premiosTam=t=>fid?Math.max(0,Math.floor(qtdTam(t)/META)-resgTam(t)):0;
 const premios=()=>premiosTam("G")+premiosTam("P");
 const pizzasNoCarrinho=t=>cart.filter(c=>!c.sem&&(!t||c.tam===t)).reduce((s,c)=>s+c.qtd,0);
-const maiorPreco=t=>{const ps=cart.filter(c=>!c.sem&&c.tam===t);return ps.length?Math.max(...ps.map(c=>c.price)):0};
+const maiorPreco=t=>{const ps=cart.filter(c=>!c.sem&&c.tam===t);return ps.length?Math.max(...ps.map(unit)):0};
 const usaTam=t=>!!(usarPremio[t]&&user&&premiosTam(t)>0&&pizzasNoCarrinho(t)>0);
 function descontoPremio(){return (usaTam("G")?maiorPreco("G"):0)+(usaTam("P")?maiorPreco("P"):0)}
 function renderFidCart(){

@@ -2,3 +2,4 @@
 - `index.html` = cardápio dos clientes; `caixa/index.html` = app do caixa (equipe); `firestore.rules` = regras que o dono cola à mão no Firebase.
 - Antes de CADA commit que mude os apps, rode `./atualizar-versao.sh`: ele grava `version.json` e o `APP_V` nos dois HTML. Os apps checam `version.json` a cada minuto e se recarregam sozinhos quando muda (o cardápio só recarrega com o carrinho vazio).
 - Mudança em `firestore.rules` só vale depois que o dono colar no Firebase Console.
+- Promoções: criadas na aba Promoções do caixa, gravadas em `config/loja` > `promos`; o cardápio calcula o preço na hora. Se mudar preço no `MENU` do cardápio, mude também `PRECO_G` no caixa.
