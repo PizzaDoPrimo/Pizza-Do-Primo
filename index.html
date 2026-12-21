@@ -57,6 +57,10 @@ h1,h2,h3,.disp{font-family:"Baloo 2",Nunito,system-ui,sans-serif;margin:0}
 .btn.red{background:var(--red)}
 .list{display:grid;gap:10px;margin:14px 0}
 .item{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--green);border-radius:14px;padding:12px 12px 12px 14px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}
+.item.esg{border-left-color:#9e9e9e;background:#eee}
+.item.esg>:not(.esgmsg){filter:grayscale(1);opacity:.55}
+.item.esg .btn{background:#9e9e9e;color:#fff;cursor:not-allowed}
+.item .esgmsg{grid-column:1/-1;margin:2px 0 0;color:#b71c1c;font-weight:800;font-size:14px}
 .item.sel{border-left-color:var(--red);outline:2px solid var(--red)}
 .sub{font-size:24px;color:var(--red);margin:26px 0 0}
 .item h3{font-size:20px;line-height:1.15}
@@ -215,8 +219,16 @@ function render(){
     ?"Toque em 2 sabores. Cada metade custa metade do preço do sabor."
     :"Toque em Adicionar para colocar a pizza no pedido.";
   $("#panel").hidden=modo!=="meio";
+  halves=halves.filter(id=>!esgotado(id));
   $("#list").innerHTML=MENU.map(p=>{
-    const sel=halves.includes(p[0]);
+    const sel=halves.includes(p[0]),esg=esgotado(p[0]);
+    if(esg)return `<article class="item esg">
+      <h3><span>${p[0]}</span>${p[1]}</h3>
+      <div class="price">${R(preco(p,tam))}</div>
+      <p>${p[3]}</p>
+      <button class="btn" disabled>Esgotado</button>
+      <p class="esgmsg">Devido à alta demanda, esse sabor está esgotado.</p>
+    </article>`;
     return `<article class="item${sel?" sel":""}">
       <h3><span>${p[0]}</span>${p[1]}</h3>
       <div class="price">${R(preco(p,tam))}</div>
@@ -265,7 +277,14 @@ function ajustaTipo(){
 }
 /* ===== Horário: pedidos das 19h em diante, enquanto a chave do caixa estiver aberta ===== */
 const ABRE=19,FECHA_MANHA=6;
-let fechadoAte=0;
+let fechadoAte=0,esgotados={};
+// sabor esgotado: o caixa marca e vale até as 6h da manhã seguinte
+const esgotado=id=>Number(esgotados[id]||0)>Date.now();
+function saboresEsgotadosNoCarrinho(){
+  const out=[];
+  MENU.forEach(p=>{if(esgotado(p[0])&&cart.some(c=>!c.sem&&(c.label===p[1]||c.label.includes("½ "+p[1]+" ")||c.label.endsWith("½ "+p[1]))))out.push(p[1])});
+  return out;
+}
 function horaLocal(){
   try{return parseInt(new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Araguaina",hour:"2-digit",hour12:false}).format(new Date()),10)%24}
   catch(e){return new Date().getHours()}
@@ -283,7 +302,13 @@ function pintaHorario(){
 }
 function ouveChave(){
   try{
-    fb().firestore().collection("config").doc("loja").onSnapshot(s=>{fechadoAte=s.exists?Number(s.data().fechadoAte||0):0;pintaHorario()},()=>{});
+    fb().firestore().collection("config").doc("loja").onSnapshot(s=>{
+      const d=s.exists?s.data():{};
+      fechadoAte=Number(d.fechadoAte||0);
+      const antes=JSON.stringify(esgotados);esgotados=d.esgotados||{};
+      pintaHorario();
+      if(JSON.stringify(esgotados)!==antes){render();if($("#sheet").classList.contains("open"))renderCart()}
+    },()=>{});
   }catch(e){setTimeout(ouveChave,3000)}
 }
 pintaHorario();setInterval(pintaHorario,30000);
@@ -344,6 +369,7 @@ document.addEventListener("click",e=>{
   }
   else if(t.dataset.id){
     const id=+t.dataset.id,p=MENU.find(x=>x[0]===id);
+    if(esgotado(id)){render();return}
     if(modo==="inteira"){addCart(p[1],preco(p,tam));t.textContent="Adicionado";setTimeout(render,700)}
     else{
       if(halves.includes(id))halves=halves.filter(x=>x!==id);
@@ -353,6 +379,7 @@ document.addEventListener("click",e=>{
     }
   }
   else if(t.id==="addMeio"){
+    if(halves.some(esgotado)){render();return}
     const [a,b]=halves.map(id=>MENU.find(p=>p[0]===id));
     addCart(`Meio a meio: ½ ${a[1]} + ½ ${b[1]}`,preco(a,tam)/2+preco(b,tam)/2);
     halves=[];render();
@@ -367,6 +394,7 @@ document.addEventListener("click",e=>{
   else if(t.id==="novo"){location.reload()}
   else if(t.id==="send"){
     if(!cart.length)return;
+    {const es=saboresEsgotadosNoCarrinho();if(es.length){$("#err").textContent="Desculpe! "+es.join(", ")+(es.length>1?" esgotaram":" esgotou")+" por causa da alta demanda. Tire do pedido e escolha outro sabor.";$("#err").hidden=false;return}}
     if(!abertoAgora()){$("#err").textContent=cedo()?"Ainda não abrimos. Os pedidos são a partir das 19h.":"Estamos fechados agora. Voltamos amanhã às 19h.";$("#err").hidden=false;pintaHorario();return}
     if(tipoPed==="mesa"){
       const n=parseInt($("#pessoas").value,10);

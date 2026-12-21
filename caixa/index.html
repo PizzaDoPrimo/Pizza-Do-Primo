@@ -89,6 +89,7 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
   <button class="ghost" data-a="fechar">Fechar</button>
   <button class="ghost" data-a="resumo">Resumo</button>
   <button class="ghost" data-a="clientes">Clientes</button>
+  <button class="ghost" data-a="sabores">Sabores</button>
 </div>
 
 <div class="card" id="cardDia" style="display:none">
@@ -181,6 +182,14 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
   <p style="margin:0">Diferença: <span class="big" id="dif">—</span></p>
   <button id="fechar">Salvar fechamento</button>
   <p id="fstat" style="color:var(--mut);font-size:13px;margin:8px 0 0"></p>
+</div>
+</div>
+
+<div id="telaSabores" style="display:none">
+<div class="card">
+  <h2>🍕 Sabores de hoje</h2>
+  <p class="ajuda">Toque num sabor para marcar como <b>esgotado</b>. No cardápio ele fica cinza com o aviso “Devido à alta demanda, esse sabor está esgotado”. Amanhã ele volta sozinho. Toque de novo se o sabor voltar ainda hoje.</p>
+  <div id="sLista"><small>Carregando…</small></div>
 </div>
 </div>
 
@@ -385,6 +394,8 @@ document.querySelectorAll('#abas button').forEach(b=>b.addEventListener('click',
   $('telaFechar').style.display=a==='fechar'?'block':'none';
   $('telaResumo').style.display=a==='resumo'?'block':'none';
   $('telaClientes').style.display=a==='clientes'?'block':'none';
+  $('telaSabores').style.display=a==='sabores'?'block':'none';
+  if(a==='sabores')pintaSabores();
   if(a==='clientes')carregaRanking();
   $('cardDia').style.display=(a==='caixa'||a==='fechar')?'block':'none';
   document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
@@ -682,6 +693,30 @@ function proximas6h(){
   if(d.getTime()<=Date.now())d.setUTCDate(d.getUTCDate()+1);
   return d.getTime();
 }
+// ===== Sabores esgotados (mesma lista do cardápio) =====
+const SABORES=[[1,'Calabresa'],[2,'Frango ao Creme'],[3,'Portuguesa'],[4,'Bacon'],[5,'Baiana Apimentada'],[6,'2 Queijos'],[7,'Especial 1'],[8,'Especial 2'],[9,'Nordestina'],[10,'Estrogonoff'],[11,'Caipira'],[12,'Carne de Sol'],[13,'Presunto'],[14,'À Moda do Primo']];
+const saborEsg=id=>Number(((lojaCfg.esgotados)||{})[id]||0)>Date.now();
+function pintaSabores(){
+  const box=$('sLista');if(!box)return;
+  box.textContent='';
+  SABORES.forEach(([id,nome])=>{
+    const esg=saborEsg(id),b=document.createElement('button');
+    b.type='button';
+    b.style.cssText='display:flex;justify-content:space-between;align-items:center;text-align:left;margin:6px 0 0;padding:14px;font-size:16px;font-weight:700;border:1px solid '+(esg?'#c62828':'var(--bd)')+';background:'+(esg?'#c62828':'var(--bg)')+';color:'+(esg?'#fff':'var(--tx)');
+    const n=document.createElement('span');n.textContent=id+'. '+nome;
+    const st=document.createElement('span');st.textContent=esg?'🔴 ESGOTADO':'🟢 Disponível';
+    b.append(n,st);
+    b.addEventListener('click',()=>marcaSabor(id,nome,!esg));
+    box.appendChild(b);
+  });
+}
+async function marcaSabor(id,nome,esgotar){
+  if(!db||!logado)return;
+  if(esgotar&&!window.confirm('Marcar "'+nome+'" como ESGOTADO? Os clientes não vão conseguir pedir esse sabor até amanhã (ou até você tocar de novo).'))return;
+  try{
+    await db.collection('config').doc('loja').set({esgotados:{[id]:esgotar?proximas6h():0},t:Date.now()},{merge:true});
+  }catch(e){msg('Não consegui mudar o sabor: '+(e.message||e.code))}
+}
 function lojaFechada(){return Number(lojaCfg.fechadoAte||0)>Date.now()}
 function pintaChave(){
   const b=$('chaveLoja'),h=horaTO(),antes=h>=6&&h<19;
@@ -695,7 +730,7 @@ function pintaChave(){
 }
 function subscribeLoja(){
   if(unsubLoja)return;
-  unsubLoja=db.collection('config').doc('loja').onSnapshot(s=>{lojaCfg=s.exists?s.data():{fechadoAte:0};pintaChave()},
+  unsubLoja=db.collection('config').doc('loja').onSnapshot(s=>{lojaCfg=s.exists?s.data():{fechadoAte:0};pintaChave();if(abaAtual==='sabores')pintaSabores()},
     e=>{$('chaveLoja').textContent='⚠️ Chave da loja indisponível ('+(e.code||'erro')+')'});
 }
 $('chaveLoja').addEventListener('click',async()=>{
@@ -703,10 +738,10 @@ $('chaveLoja').addEventListener('click',async()=>{
   const fechar=!lojaFechada();
   if(fechar&&!window.confirm('Fechar a loja agora? O cardápio para de aceitar pedidos e só abre de novo amanhã às 19h (ou quando você tocar aqui de novo).'))return;
   try{
-    await db.collection('config').doc('loja').set({fechadoAte:fechar?proximas6h():0,por:$('nome').value.trim()||'—',t:Date.now()});
+    await db.collection('config').doc('loja').set({fechadoAte:fechar?proximas6h():0,por:$('nome').value.trim()||'—',t:Date.now()},{merge:true});
   }catch(e){msg('Não consegui mudar a chave da loja: '+(e.message||e.code))}
 });
-setInterval(()=>{if(logado)pintaChave()},30000);
+setInterval(()=>{if(logado){pintaChave();if(abaAtual==='sabores')pintaSabores()}},30000);
 function subscribePeds(silencioso){
   if(unsubPeds){unsubPeds();unsubPeds=null}
   if(silencioso){vistos=new Set();pedMap={}}
