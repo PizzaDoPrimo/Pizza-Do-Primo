@@ -369,6 +369,16 @@ function ouveChave(){
   }catch(e){setTimeout(ouveChave,3000)}
 }
 pintaHorario();setInterval(()=>{pintaHorario();confereProm()},30000);
+/* Aviso no celular da equipe (app ntfy), mesmo com o caixa fechado.
+   O canal é público: NUNCA mandar nome, endereço, telefone ou valor do cliente. */
+const CANAL_AVISO="primo-pedidos-zo5bjdno";
+function avisaEquipe(tipo){
+  try{
+    fetch("https://ntfy.sh/",{method:"POST",keepalive:true,body:JSON.stringify({
+      topic:CANAL_AVISO,title:"🍕 Pedido novo!",priority:5,
+      message:(tipo==="mesa"?"Pedido de mesa":"Pedido de entrega")+". Abra o Caixa para ver."})}).catch(()=>{});
+  }catch(e){}
+}
 async function enviar(btn){
   const itens=cart.map(c=>`${c.qtd}x ${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"} – ${R(sub(c))}${emPromo(c)?" (promoção)":""}`);
   if(bordasGratis())itens.push("🎉 Promoção borda grátis ("+bordasGratis()+") – −"+R(descontoBorda()));
@@ -398,7 +408,9 @@ async function enviar(btn){
     if(tipoPed==="mesa")ped.pessoas=pessoas;
     if(user){ped.cliente=user.uid;ped.clienteEmail=user.email||""}
     if(desc){ped.usarPremio=true;ped.desconto=desc;ped.premioG=usaTam("G");ped.premioP=usaTam("P")}
-    await Promise.race([db.collection("pedidos_publicos").add(ped),new Promise((_,rej)=>setTimeout(()=>rej(new Error("tempo")),8000))]);
+    const gravou=db.collection("pedidos_publicos").add(ped);
+    gravou.then(()=>avisaEquipe(ped.tipo),()=>{});
+    await Promise.race([gravou,new Promise((_,rej)=>setTimeout(()=>rej(new Error("tempo")),8000))]);
     ok=true;
   }catch(e){ok=false}
   if(ok){cart=[];usarPremio={G:false,P:false};updateBar()}
@@ -631,7 +643,7 @@ ouveChave();
 render();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261221220902";
+const APP_V="20261221235557";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"version.json";
   let aplicando=false;
