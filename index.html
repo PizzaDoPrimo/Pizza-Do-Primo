@@ -569,6 +569,32 @@ document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest&&e.
 iniciaFid();
 ouveChave();
 render();
+
+/* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
+const APP_V="20261221214249";
+(function(){
+  const base=location.pathname.replace(/[^/]*$/,"")+"version.json";
+  let aplicando=false;
+  function podeRecarregar(){const a=document.activeElement;return !cart.length&&!document.querySelector(".sheet.open")&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));}
+  async function checa(){
+    if(aplicando||document.visibilityState!=="visible")return;
+    try{
+      const r=await fetch(base+"?t="+Date.now(),{cache:"no-store"});
+      if(!r.ok)return;
+      const v=String((await r.json()).v||"");
+      if(!v||v===APP_V)return;
+      let tentou="";try{tentou=sessionStorage.getItem("tentouV")||""}catch(e){}
+      if(tentou===v)return; // já tentou essa versão, não fica em loop
+      if(!podeRecarregar())return;
+      aplicando=true;
+      try{sessionStorage.setItem("tentouV",v)}catch(e){}
+      location.replace(location.pathname+"?v="+encodeURIComponent(v)+location.hash);
+    }catch(e){}
+  }
+  setInterval(checa,60000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")setTimeout(checa,1500)});
+  setTimeout(checa,5000);
+})();
 </script>
 </body>
 </html>
