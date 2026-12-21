@@ -220,15 +220,23 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
     <label for="prValor">Preço na promoção (R$)</label>
     <input id="prValor" inputmode="decimal" placeholder="Ex.: 60,00">
   </div>
-  <label>Até quando</label>
-  <div class="row" id="prDur">
+  <label>Quando vale</label>
+  <div id="prDur" class="grid">
     <button class="ghost on" data-v="hoje">Só hoje</button>
-    <button class="ghost" data-v="data">Até o dia…</button>
+    <button class="ghost" data-v="data">Escolher o dia</button>
+    <button class="ghost" data-v="semana">Toda semana</button>
     <button class="ghost" data-v="sempre">Até eu desligar</button>
   </div>
-  <div id="prDataBox" style="display:none"><label for="prData">Último dia</label><input type="date" id="prData"></div>
+  <div id="prDataBox" style="display:none">
+    <label for="prIni">Começa no dia</label><input type="date" id="prIni">
+    <label for="prData">Vai até o dia</label><input type="date" id="prData">
+  </div>
+  <div id="prSemBox" style="display:none">
+    <label>Em quais dias da semana</label>
+    <div id="prDias" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"></div>
+  </div>
   <p id="prMsg" role="alert" style="color:var(--bad);font-weight:700;margin:10px 0 0"></p>
-  <button id="prCriar">Colocar no cardápio</button>
+  <button id="prCriar">Criar promoção</button>
 </div>
 </div>
 
@@ -763,7 +771,7 @@ async function marcaSabor(id,nome,esgotar){
 const PRECO_G={1:70,2:80,3:70,4:70,5:70,6:70,7:70,8:70,9:80,10:70,11:70,12:80,13:70,14:80};
 const precoNormal=(id,t)=>t==='G'?PRECO_G[id]:PRECO_G[id]/2;
 const nomeSabor=id=>(SABORES.find(s=>s[0]===id)||[0,'?'])[1];
-const pr={tipo:'preco',tam:'G',dur:'hoje',sab:new Set()};
+const pr={tipo:'preco',tam:'G',dur:'hoje',sab:new Set(),dias:new Set()};
 function prGrupo(id,campo,depois){
   document.querySelectorAll('#'+id+' button').forEach(b=>b.addEventListener('click',()=>{pr[campo]=b.dataset.v;prPinta();if(depois)depois()}));
 }
@@ -773,6 +781,8 @@ function prPinta(){
   document.querySelector('#prTam [data-v=T]').style.display=pr.tipo==='borda'?'':'none';
   $('prPreco').style.display=pr.tipo==='preco'?'':'none';
   $('prDataBox').style.display=pr.dur==='data'?'':'none';
+  $('prSemBox').style.display=pr.dur==='semana'?'':'none';
+  pintaPrDias();
   $('prMsg').textContent='';
   pintaPrSab();
 }
@@ -786,32 +796,50 @@ function pintaPrSab(){
     box.appendChild(b);
   });
 }
-['prValor','prData'].forEach(i=>$(i).addEventListener('input',()=>{$('prMsg').textContent=''}));
+const DIA_N=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],DIA_T=['todo domingo','toda segunda','toda terça','toda quarta','toda quinta','toda sexta','todo sábado'];
+function pintaPrDias(){
+  const box=$('prDias');box.textContent='';
+  DIA_N.forEach((n,i)=>{
+    const b=document.createElement('button');b.type='button';b.className='ghost'+(pr.dias.has(i)?' on':'');b.textContent=n;
+    b.setAttribute('aria-pressed',pr.dias.has(i));
+    b.addEventListener('click',()=>{pr.dias.has(i)?pr.dias.delete(i):pr.dias.add(i);$('prMsg').textContent='';pintaPrDias()});
+    box.appendChild(b);
+  });
+}
+// ao escolher o começo, o fim vira o mesmo dia (promoção de um dia só) se ainda não fizer sentido
+$('prIni').addEventListener('change',()=>{if($('prIni').value&&(!$('prData').value||$('prData').value<$('prIni').value))$('prData').value=$('prIni').value});
+['prValor','prData','prIni'].forEach(i=>$(i).addEventListener('input',()=>{$('prMsg').textContent=''}));
 prGrupo('prTipo','tipo');prGrupo('prTam','tam');prGrupo('prDur','dur');
-const promoViva=x=>!!x.ativa&&(!x.ate||Number(x.ate)>Date.now());
+const promoAcabou=x=>!!x.ate&&Number(x.ate)<=Date.now();
+const promoLigada=x=>!!x.ativa&&!promoAcabou(x);
+// o "dia" da pizzaria vai das 6h às 6h (Tocantins, UTC-3), igual ao cardápio
+const promoViva=x=>promoLigada(x)&&(!x.ini||Number(x.ini)<=Date.now())&&(!(x.dias||[]).length||x.dias.includes(new Date(Date.now()-9*36e5).getUTCDay()));
+const diaMes=t=>new Date(t).toLocaleDateString('pt-BR',{timeZone:'America/Araguaina',day:'2-digit',month:'2-digit'});
 function promoTxt(x){
   const t={G:'grande',P:'pequena',T:'grande e pequena'}[x.tam];
   return x.tipo==='borda'?'Borda grátis · pizza '+t:(x.sabores||[]).map(nomeSabor).join(', ')+' ('+t+') por '+brl(Number(x.valor));
 }
 function promoFim(x){
+  if((x.dias||[]).length)return x.dias.length===7?'todos os dias':x.dias.map(d=>DIA_T[d]).join(', ');
   if(!x.ate)return 'até você desligar';
   if(Number(x.ate)<=Date.now())return 'acabou';
+  if(Number(x.ini)>Date.now()){const a=diaMes(Number(x.ini)),b=diaMes(Number(x.ate)-12*36e5);return a===b?'só no dia '+a:'de '+a+' até '+b}
   if(Number(x.ate)-Date.now()<=864e5)return 'só hoje';
   // termina às 6h da manhã seguinte ao último dia
-  return 'até '+new Date(Number(x.ate)-12*36e5).toLocaleDateString('pt-BR',{timeZone:'America/Araguaina',day:'2-digit',month:'2-digit'});
+  return 'até '+diaMes(Number(x.ate)-12*36e5);
 }
 function pintaPromos(){
   const box=$('prLista');box.textContent='';
   const ps=Object.entries(lojaCfg.promos||{}).filter(e=>e[1]).sort((a,b)=>(promoViva(b[1])-promoViva(a[1]))||(b[1].t||0)-(a[1].t||0));
   if(!ps.length){const s=document.createElement('small');s.textContent='Nenhuma promoção ainda. Crie a primeira aqui embaixo.';box.appendChild(s)}
   ps.forEach(([id,x])=>{
-    const viva=promoViva(x),acabou=x.ate&&Number(x.ate)<=Date.now();
+    const viva=promoViva(x),ligada=promoLigada(x),acabou=promoAcabou(x);
     const d=document.createElement('div');d.className='ped';
     const t=document.createElement('div');t.style.fontWeight='700';t.textContent=promoTxt(x);
-    const s=document.createElement('small');s.textContent=(viva?'🟢 No cardápio · ':'⚪ Desligada · ')+promoFim(x);
+    const s=document.createElement('small');s.textContent=(viva?'🟢 No cardápio · ':ligada?'🕒 Programada · ':'⚪ Desligada · ')+promoFim(x);
     const r=document.createElement('div');r.className='row';
-    const b1=document.createElement('button');b1.textContent=viva?'Desligar':acabou?'Ligar só hoje':'Ligar';if(viva)b1.className='sec';
-    b1.addEventListener('click',()=>gravaPromo(id,viva?{ativa:false}:acabou?{ativa:true,ate:proximas6h()}:{ativa:true}));
+    const b1=document.createElement('button');b1.textContent=ligada?'Desligar':acabou?'Ligar só hoje':'Ligar';if(ligada)b1.className='sec';
+    b1.addEventListener('click',()=>gravaPromo(id,ligada?{ativa:false}:acabou?{ativa:true,ini:0,ate:proximas6h()}:{ativa:true}));
     const b2=document.createElement('button');b2.textContent='Apagar';b2.className='sec';
     b2.addEventListener('click',()=>{if(window.confirm('Apagar a promoção "'+promoTxt(x)+'"?'))gravaPromo(id,firebase.firestore.FieldValue.delete())});
     r.append(b1,b2);d.append(t,s,r);box.appendChild(d);
@@ -835,16 +863,23 @@ $('prCriar').addEventListener('click',async()=>{
   }
   if(pr.dur==='hoje')o.ate=proximas6h();
   if(pr.dur==='data'){
+    if(!$('prIni').value)return erro('Escolha o dia em que a promoção começa.');
     if(!$('prData').value)return erro('Escolha o último dia da promoção.');
+    if($('prData').value<$('prIni').value)return erro('O último dia não pode ser antes do começo.');
+    o.ini=Date.parse($('prIni').value+'T09:00:00Z');
     // 6h da manhã seguinte ao dia escolhido (Tocantins, UTC-3)
     o.ate=Date.parse($('prData').value+'T09:00:00Z')+864e5;
     if(!(o.ate>Date.now()))return erro('Esse dia já passou.');
   }
-  if(!window.confirm('Colocar no cardápio agora?\n\n'+promoTxt(o)+'\n'+promoFim(o)))return;
+  if(pr.dur==='semana'){
+    if(!pr.dias.size)return erro('Escolha pelo menos um dia da semana.');
+    o.dias=[...pr.dias].sort();
+  }
+  if(!window.confirm((promoViva(o)?'Colocar no cardápio agora?':'Deixar programada? Ela entra sozinha no dia certo.')+'\n\n'+promoTxt(o)+'\n'+promoFim(o)))return;
   const b=$('prCriar');b.disabled=true;
   const ok=await gravaPromo('p'+o.t,o);
   b.disabled=false;
-  if(ok){pr.sab.clear();$('prValor').value='';prPinta();window.scrollTo(0,0)}
+  if(ok){pr.sab.clear();pr.dias.clear();$('prValor').value='';prPinta();window.scrollTo(0,0)}
 });
 function lojaFechada(){return Number(lojaCfg.fechadoAte||0)>Date.now()}
 function pintaChave(){

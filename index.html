@@ -220,7 +220,11 @@ const R=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const precoBase=(p,t)=>t==="G"?p[2]:p[2]/2;
 /* ===== Promoções: criadas no caixa (config/loja > promos) ===== */
 let promos={};
-const promosAtivas=()=>Object.values(promos||{}).filter(x=>x&&x.ativa&&(!x.ate||Number(x.ate)>Date.now())).sort((a,b)=>(a.t||0)-(b.t||0));
+// o "dia" da pizzaria vai das 6h às 6h (Tocantins, UTC-3); ini = começo, ate = fim, dias = dias da semana (0 = domingo)
+const diaSemana=()=>new Date(Date.now()-9*36e5).getUTCDay();
+const promoVale=x=>!!(x&&x.ativa)&&(!x.ini||Number(x.ini)<=Date.now())&&(!x.ate||Number(x.ate)>Date.now())&&(!(x.dias||[]).length||x.dias.includes(diaSemana()));
+const DIAS=["todo domingo","toda segunda","toda terça","toda quarta","toda quinta","toda sexta","todo sábado"];
+const promosAtivas=()=>Object.values(promos||{}).filter(promoVale).sort((a,b)=>(a.t||0)-(b.t||0));
 // vale o menor preço; uma promoção nunca deixa o sabor mais caro
 function preco(p,t){
   let v=precoBase(p,t);
@@ -242,7 +246,7 @@ const descontoBorda=()=>bordasGratis()*BORDAS[0][1];
 const txtBorda=()=>{const t=tamsBorda();return t.length===2?"qualquer pizza":t[0]==="G"?"pizza grande":"pizza pequena"};
 function pintaPromo(){
   const box=$("#promo"),ls=[];
-  const fim=x=>{if(!x.ate)return "";const h=Number(x.ate)-Date.now();if(h<=864e5)return " · só hoje";
+  const fim=x=>{if((x.dias||[]).length)return x.dias.length===7?"":" · "+x.dias.map(d=>DIAS[d]).join(", ");if(!x.ate)return "";const h=Number(x.ate)-Date.now();if(h<=864e5)return " · só hoje";
     // vale até as 6h da manhã seguinte ao último dia
     return " · até "+new Date(Number(x.ate)-12*36e5).toLocaleDateString("pt-BR",{timeZone:"America/Araguaina",day:"2-digit",month:"2-digit"})};
   promosAtivas().forEach(x=>{
