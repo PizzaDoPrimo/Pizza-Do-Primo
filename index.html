@@ -470,8 +470,8 @@ function renderCart(){
 const totalCart=()=>cart.reduce((s,c)=>s+sub(c),0)-descontoPremio()-descontoBorda();
 let tipoPed="entrega";
 /* ===== Taxa de entrega: uma por pedido, só na entrega (mesa e retirada não pagam). Mudada no caixa (config/loja > taxaEntrega) =====
-   Enquanto o caixa nunca gravou nada, vale o TAXA_PADRAO (R$ 5 só no dia 26/12/2026). Mantenha igual ao do caixa. */
-const TAXA_PADRAO={valor:5,ativa:true,ate:Date.parse("2026-12-27T09:00:00Z")};
+   Enquanto o caixa nunca gravou nada, vale o TAXA_PADRAO (R$ 8 nos dias 26 e 27/12/2026). Mantenha igual ao do caixa. */
+const TAXA_PADRAO={valor:8,ativa:true,ate:Date.parse("2026-12-28T09:00:00Z")};
 let taxaCfg=null;
 function taxaAtual(){const x=taxaCfg||TAXA_PADRAO,v=Number(x.valor);return x.ativa&&v>0&&(!x.ate||Number(x.ate)>Date.now())?v:0}
 const taxaPed=()=>tipoPed==="entrega"&&cart.length?taxaAtual():0;
@@ -857,7 +857,7 @@ ouveChave();
 render();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226162418";
+const APP_V="20261226163150";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"version.json";
   let aplicando=false;

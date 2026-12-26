@@ -959,7 +959,7 @@ $('prCriar').addEventListener('click',async()=>{
 });
 // ===== Taxa de entrega (config/loja > taxaEntrega): o cardápio soma sozinho nos pedidos de entrega =====
 // vale enquanto ninguém mexeu na taxa por aqui; mantenha igual ao do cardápio
-const TAXA_PADRAO={valor:5,ativa:true,ate:Date.parse("2026-12-27T09:00:00Z")};
+const TAXA_PADRAO={valor:8,ativa:true,ate:Date.parse("2026-12-28T09:00:00Z")};
 function pintaTaxa(){
   const x=lojaCfg.taxaEntrega||TAXA_PADRAO,v=Number(x.valor),a=Number(x.ate)||0;
   const on=!!x.ativa&&v>0&&(!a||a>Date.now());
@@ -1060,7 +1060,7 @@ setInterval(()=>{if(logado&&document.visibilityState==='visible')confere()},3000
 })();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226162418";
+const APP_V="20261226163150";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"../version.json";
   let aplicando=false;
