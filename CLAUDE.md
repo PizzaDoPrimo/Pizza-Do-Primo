@@ -4,3 +4,4 @@
 - Mudança em `firestore.rules` só vale depois que o dono colar no Firebase Console.
 - Promoções: criadas na aba Promoções do caixa, gravadas em `config/loja` > `promos`; o cardápio calcula o preço na hora. Se mudar preço no `MENU` do cardápio, mude também `PRECO_G` no caixa.
 - Taxa de entrega: mudada na aba Promoções do caixa, gravada em `config/loja` > `taxaEntrega` ({valor, ativa, ate}); sem nada gravado vale `TAXA_PADRAO`, igual nos dois HTML.
+- Meus pedidos (cardápio): os pedidos ficam no `localStorage` do cliente (`meusPedidos`); a situação vem de `config/loja` > `andamento` ({id:{s,t}}), gravada por `mudaStatus` no caixa. Esse documento é público: nunca pôr dado do cliente nele, e nunca liberar leitura de `pedidos_publicos` por código.

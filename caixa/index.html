@@ -515,6 +515,12 @@ function renderPeds(){
 // Assim dois toques (ou dois celulares) não confirmam e recusam o mesmo pedido.
 // extra(tx,pedido) pode ler e gravar junto e devolver campos a mais para o pedido.
 const ocupados=new Set();
+function andamentoNovo(id,st){
+  const o={},apaga=firebase.firestore.FieldValue.delete();
+  Object.entries(lojaCfg.andamento||{}).forEach(([k,v])=>{if(!v||Date.now()-Number(v.t||0)>3*864e5)o[k]=apaga}); // limpa os de mais de 3 dias
+  o[id]={s:st,t:Date.now()};
+  return o;
+}
 async function mudaStatus(p,de,st,extra){
   if(ocupados.has(p.id))return false;
   ocupados.add(p.id);
@@ -527,6 +533,8 @@ async function mudaStatus(p,de,st,extra){
       if(atual!==de)return null;
       const c={status:st,...(extra?await extra(tx,{...s.data(),id:p.id}):{})};
       tx.update(ref,c);
+      // avisa o cardápio ("Meus pedidos" do cliente): só o código e a situação, porque config/loja é pública
+      tx.set(db.collection('config').doc('loja'),{andamento:andamentoNovo(p.id,st)},{merge:true});
       return c;
     });
     if(!campos){
@@ -1052,7 +1060,7 @@ setInterval(()=>{if(logado&&document.visibilityState==='visible')confere()},3000
 })();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226152638";
+const APP_V="20261226161906";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"../version.json";
   let aplicando=false;
