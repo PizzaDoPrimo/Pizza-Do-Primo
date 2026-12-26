@@ -128,6 +128,19 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .abre i{position:absolute;left:50%;top:62%;width:10px;height:16px;border-radius:2px;opacity:0;animation:abreConf 2.4s cubic-bezier(.15,.7,.4,1) 1.75s}
 @keyframes abreConf{0%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
 @media (prefers-reduced-motion:reduce){.abre *{animation-duration:.01s!important;animation-delay:0s!important}.abre i{display:none}}
+/* ===== Enfeites de Natal (somem sozinhos em ABRE_FIM) ===== */
+.luzes{display:flex;justify-content:center;overflow:hidden;height:40px;pointer-events:none}
+.luzes svg{flex:none;width:360px;height:40px}
+.luzes .fio{fill:none;stroke:#3b7a2a;stroke-width:2.5}
+.lz{animation:lzPisca 2s step-end infinite}.lz.b{animation-delay:-1s}
+@keyframes lzPisca{0%{opacity:1}50%{opacity:.28}}
+.enf{position:relative;min-width:0;overflow:hidden;height:88px;pointer-events:none}
+.enf>svg{position:absolute;left:50%;top:14px;width:70px;height:74px;margin-left:-35px;transform-origin:50% 0;animation:enfBal 3.2s ease-in-out infinite alternate}
+@keyframes enfBal{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+.neve{position:fixed;top:0;left:0;right:0;bottom:0;z-index:4;overflow:hidden;pointer-events:none}
+.neve svg{position:absolute;top:-30px;stroke:#8fc3e6;stroke-width:2;stroke-linecap:round;opacity:.75;animation:neveCai linear infinite;will-change:transform}
+@keyframes neveCai{from{transform:none}50%{transform:translate(22px,52vh) rotate(150deg)}to{transform:translate(0,108vh) rotate(300deg)}}
+@media (prefers-reduced-motion:reduce){.lz,.enf>svg{animation:none}.neve{display:none}}
 </style>
 </head>
 <body>
@@ -178,6 +191,7 @@ function semAbertura(){try{sessionStorage.setItem("semAbertura","1")}catch(e){}}
   <p>Sabor em cada fatia!</p>
   <button class="fidbtn" id="fidBtn" aria-haspopup="dialog">⭐ Fidelidade</button>
 </header>
+<div id="luzTopo" aria-hidden="true"></div>
 <div class="horario" id="horario" hidden>🕖 Abrimos às 19h. Os pedidos só podem ser feitos a partir das 19h, mas você já pode ver o cardápio e montar seu pedido.</div>
 
 <main class="wrap">
@@ -340,6 +354,36 @@ function confereProm(){
   if($("#sheet").classList.contains("open"))renderCart();
 }
 let modo="inteira",tam="G",halves=[],cart=[];
+/* ===== Enfeites de Natal: pisca-pisca, enfeites entre os sabores e neve, até ABRE_FIM ===== */
+const natal=()=>Date.now()<ABRE_FIM;
+const LUZ=(()=>{
+  const cor=["#e0301e","#ffc400","#2f9e3f","#2b7de0"];let b="";
+  // dois arcos de fio por pedaço de 360px; os pedaços emendam um no outro
+  for(let k=0;k<8;k++){const x=22.5+k*45,t=(x%180)/180,y=(4+56*t*(1-t)).toFixed(1),c=cor[k%4];
+    b+=`<g transform="translate(${x} ${y})"><path d="M-3 0h6v5h-6z" fill="#3b7a2a"/><g class="lz${k%2?" b":""}"><circle cy="12" r="11" fill="${c}" opacity=".25"/><ellipse cy="12" rx="5.5" ry="8" fill="${c}"/></g></g>`}
+  return `<svg viewBox="0 0 360 40"><path class="fio" d="M0 4Q90 32 180 4Q270 32 360 4"/>${b}</svg>`;
+})();
+const luzes=n=>`<div class="luzes">${LUZ.repeat(n)}</div>`;
+const ENFEITES=[
+  // sino
+  '<path d="M35 0v12" stroke="#3b7a2a" stroke-width="2.5"/><circle cx="35" cy="60" r="6" fill="#b06a00"/><path d="M35 14c-14 0-17 12-18 24-1 9-4 13-7 17h50c-3-4-6-8-7-17-1-12-4-24-18-24z" fill="#ffc400"/><path d="M10 55h50" stroke="#d99a00" stroke-width="5" stroke-linecap="round"/><path d="M35 16C24 4 12 8 14 16s14 6 21 0c7 6 19 8 21 0S46 4 35 16z" fill="#d62e1a"/><circle cx="35" cy="16" r="4.5" fill="#a81f0e"/>',
+  // árvore
+  '<path d="M35 0v10" stroke="#3b7a2a" stroke-width="2.5"/><path d="M30 60h10v11H30z" fill="#7a4a21"/><path d="M35 12 18 34h8L13 48h9L8 62h54L48 48h9L44 34h8z" fill="#2f8a35"/><path d="m35 5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="#ffc400"/><circle class="lz" cx="31" cy="32" r="3.5" fill="#ff5a45"/><circle class="lz b" cx="41" cy="42" r="3.5" fill="#ffd21f"/><circle class="lz b" cx="27" cy="46" r="3.5" fill="#fff"/><circle class="lz" cx="22" cy="57" r="3.5" fill="#ffd21f"/><circle class="lz b" cx="36" cy="56" r="3.5" fill="#ff5a45"/><circle class="lz" cx="50" cy="57" r="3.5" fill="#fff"/>',
+  // bola
+  '<path d="M35 0v18" stroke="#3b7a2a" stroke-width="2.5"/><path d="M29 16h12v8H29z" fill="#ffc400"/><circle cx="35" cy="46" r="24" fill="#d62e1a"/><path d="M12 41q6-6 11.5 0t11.500 0 11.500 0T58 41v10q-6 6-11.500 0T35 51t-11.500 0T12 51z" fill="#ffd21f"/><path d="M22 34q4-7 11-8" stroke="#fff" stroke-width="3.500" stroke-linecap="round" fill="none" opacity=".7"/>',
+  // presente
+  '<path d="M35 0v18" stroke="#3b7a2a" stroke-width="2.5"/><path d="M12 38h46v33H12z" fill="#2f8a35"/><path d="M8 28h54v13H8z" fill="#3ba443"/><path d="M30 28h10v43H30z" fill="#ffd21f"/><path d="M35 28C22 12 10 14 13 22s14 7 22 6c8 1 19 2 22-6S48 12 35 28z" fill="#d62e1a"/><circle cx="35" cy="27" r="4.500" fill="#a81f0e"/>'
+];
+// depois dos sabores 3, 7, 11 e 14
+const enfeite=i=>{const k=[2,6,10,13].indexOf(i);return k<0||!natal()?"":`<div class="enf" aria-hidden="true">${luzes(3)}<svg viewBox="0 0 70 74" fill="none">${ENFEITES[k]}</svg></div>`};
+if(natal()){
+  $("#luzTopo").innerHTML=luzes(7);
+  const n=document.createElement("div");n.className="neve";n.setAttribute("aria-hidden","true");
+  for(let k=0;k<12;k++){const t=12+k*5%9,d=11+k*7%8;
+    n.innerHTML+=`<svg viewBox="-10 -10 20 20" style="width:${t}px;height:${t}px;left:${(k*37+5)%96}%;animation-duration:${d}s;animation-delay:-${k*3.7%d}s"><path d="M0-8V8M-7-4 7 4M-7 4 7-4"/></svg>`}
+  document.body.appendChild(n);
+  setTimeout(()=>{n.remove();$("#luzTopo").innerHTML="";render()},ABRE_FIM-Date.now()+1000);
+}
 
 function render(){
   $("#hint").textContent=modo==="meio"
@@ -361,7 +405,7 @@ function render(){
       <div class="price">${precoHtml(p,tam)}</div>
       <p>${p[3]}</p>
       <button class="btn${sel?" red":""}" data-id="${p[0]}">${modo==="meio"?(sel?"Tirar":"Escolher metade"):"Adicionar"}</button>
-    </article>`}).join("")+"<h2 class=\"sub\">Bordas recheadas</h2>"+BORDAS.map((b,i)=>`<article class="item"><h3>${b[0].replace("Borda de ","")}</h3><div class="price">${R(b[1])}</div><p>${tamsBorda().length?"🎉 Grátis na promoção: uma por "+txtBorda()+". O desconto entra no pedido.":"Adicional de borda recheada. Escolha uma para cada pizza."}</p><button class="btn" data-b="${i}">Adicionar</button></article>`).join("");
+    </article>`}).map((h,i)=>h+enfeite(i)).join("")+"<h2 class=\"sub\">Bordas recheadas</h2>"+BORDAS.map((b,i)=>`<article class="item"><h3>${b[0].replace("Borda de ","")}</h3><div class="price">${R(b[1])}</div><p>${tamsBorda().length?"🎉 Grátis na promoção: uma por "+txtBorda()+". O desconto entra no pedido.":"Adicional de borda recheada. Escolha uma para cada pizza."}</p><button class="btn" data-b="${i}">Adicionar</button></article>`).join("");
   renderPanel();pintaPromo();
 }
 function renderPanel(){
@@ -725,7 +769,7 @@ ouveChave();
 render();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226151713";
+const APP_V="20261226152638";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"version.json";
   let aplicando=false;
