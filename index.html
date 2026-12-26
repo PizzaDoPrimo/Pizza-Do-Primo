@@ -42,6 +42,7 @@ h1,h2,h3,.disp{font-family:"Baloo 2",Nunito,system-ui,sans-serif;margin:0}
 .wrap{max-width:760px;margin:0 auto;padding:0 14px}
 .ctrl{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:12px 0 10px;border-bottom:1px solid var(--line)}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--line);border-radius:12px;padding:4px;gap:4px;margin-bottom:8px}
+#tipoPed{grid-template-columns:repeat(3,1fr)}#tipoPed button{white-space:pre-line}
 .seg button{border:0;background:transparent;color:var(--ink);font:800 15px Nunito,sans-serif;padding:10px 6px;border-radius:9px;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--red);color:var(--onred)}
 .hint{margin:6px 2px 0;font-size:14px;color:var(--mute)}
@@ -160,6 +161,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
     <div class="tot"><span>Total</span><span id="total"></span></div>
     <div class="seg" id="tipoPed" role="group" aria-label="Como você quer receber">
       <button data-tp="entrega" aria-pressed="true">Entrega</button>
+      <button data-tp="retirada" aria-pressed="false">Retirada</button>
       <button data-tp="mesa" aria-pressed="false">Mesa</button>
     </div>
     <input class="field" id="nome" placeholder="Seu nome" autocomplete="name">
@@ -327,17 +329,17 @@ function renderCart(){
 
 const totalCart=()=>cart.reduce((s,c)=>s+sub(c),0)-descontoPremio()-descontoBorda();
 let tipoPed="entrega";
-/* ===== Taxa de entrega: uma por pedido, só na entrega (mesa não paga). Mudada no caixa (config/loja > taxaEntrega) =====
+/* ===== Taxa de entrega: uma por pedido, só na entrega (mesa e retirada não pagam). Mudada no caixa (config/loja > taxaEntrega) =====
    Enquanto o caixa nunca gravou nada, vale o TAXA_PADRAO (R$ 5 só no dia 26/12/2026). Mantenha igual ao do caixa. */
 const TAXA_PADRAO={valor:5,ativa:true,ate:Date.parse("2026-12-27T09:00:00Z")};
 let taxaCfg=null;
 function taxaAtual(){const x=taxaCfg||TAXA_PADRAO,v=Number(x.valor);return x.ativa&&v>0&&(!x.ate||Number(x.ate)>Date.now())?v:0}
 const taxaPed=()=>tipoPed==="entrega"&&cart.length?taxaAtual():0;
 const totalPed=()=>totalCart()+taxaPed();
-function pintaTaxa(){const b=$('#tipoPed [data-tp="entrega"]');if(b)b.textContent="Entrega"+(taxaAtual()?" (+ "+R(taxaAtual())+")":"")}
+function pintaTaxa(){const b=$('#tipoPed [data-tp="entrega"]');if(b)b.textContent="Entrega"+(taxaAtual()?"\n+ "+R(taxaAtual()):"")}
 function ajustaTipo(){
   const mesa=tipoPed==="mesa";
-  $("#end").hidden=mesa;$("#pessoas").hidden=!mesa;
+  $("#end").hidden=tipoPed!=="entrega";$("#pessoas").hidden=!mesa;
   $("#fone").placeholder=mesa?"Seu telefone (opcional)":"Seu telefone (WhatsApp)";
 }
 /* ===== Horário: pedidos das 19h em diante, enquanto a chave do caixa estiver aberta ===== */
@@ -385,7 +387,7 @@ function avisaEquipe(tipo){
   try{
     fetch("https://ntfy.sh/",{method:"POST",keepalive:true,body:JSON.stringify({
       topic:CANAL_AVISO,title:"🍕 Pedido novo!",priority:5,
-      message:(tipo==="mesa"?"Pedido de mesa":"Pedido de entrega")+". Abra o Caixa para ver."})}).catch(()=>{});
+      message:(tipo==="mesa"?"Pedido de mesa":tipo==="retirada"?"Pedido para retirada":"Pedido de entrega")+". Abra o Caixa para ver."})}).catch(()=>{});
   }catch(e){}
 }
 async function enviar(btn){
@@ -396,14 +398,14 @@ async function enviar(btn){
   if(usaTam("P"))itens.push("🎁 Pizza pequena grátis do Cliente Fidelidade – −"+R(maiorPreco("P")));
   if(taxaPed())itens.push("🛵 Taxa de entrega – "+R(taxaPed()));
   const total=totalPed();
-  const fone=$("#fone").value.trim().slice(0,30),nome=$("#nome").value.trim().slice(0,80),end=(tipoPed==="mesa"?"":$("#end").value.trim().slice(0,200)),pessoas=parseInt($("#pessoas").value,10),
+  const fone=$("#fone").value.trim().slice(0,30),nome=$("#nome").value.trim().slice(0,80),end=(tipoPed!=="entrega"?"":$("#end").value.trim().slice(0,200)),pessoas=parseInt($("#pessoas").value,10),
         pag=$("#pag").value,troco=(pag==="Dinheiro"?$("#troco").value.trim():"").slice(0,40),obs=$("#obs").value.trim().slice(0,300);
   let m="Olá! Quero fazer um pedido:\n\n";
   itens.forEach(x=>{m+="• "+x+"\n"});
   m+="\nTotal: "+R(total);
   if(nome)m+="\nNome: "+nome;
   if(tipoPed==="mesa")m+="\nMesa: "+pessoas+(pessoas===1?" pessoa":" pessoas");
-  else m+="\nEntrega";
+  else m+=tipoPed==="retirada"?"\nRetirada: vou buscar na pizzaria":"\nEntrega";
   if(end)m+="\nEndereço: "+end;
   if(fone)m+="\nTelefone: "+fone;
   m+="\nPagamento: "+pag+(troco?" (troco para "+troco+")":"");
@@ -480,7 +482,7 @@ document.addEventListener("click",e=>{
       const n=parseInt($("#pessoas").value,10);
       if(!(n>=1&&n<=50)){$("#err").textContent="Informe a quantidade de pessoas na mesa.";$("#err").hidden=false;$("#pessoas").focus();return}
     }else{
-      if(!$("#end").value.trim()){$("#err").textContent="Digite o endereço de entrega.";$("#err").hidden=false;$("#end").focus();return}
+      if(tipoPed==="entrega"&&!$("#end").value.trim()){$("#err").textContent="Digite o endereço de entrega.";$("#err").hidden=false;$("#end").focus();return}
       if(!$("#fone").value.trim()){$("#err").textContent="Digite seu telefone para a pizzaria falar com você.";$("#err").hidden=false;$("#fone").focus();return}
     }
     if(!$("#pag").value){$("#err").textContent="Escolha a forma de pagamento.";$("#err").hidden=false;$("#pag").focus();return}
@@ -653,7 +655,7 @@ ouveChave();
 render();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226143554";
+const APP_V="20261226144055";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"version.json";
   let aplicando=false;

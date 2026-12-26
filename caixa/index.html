@@ -103,7 +103,7 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 <div id="telaPed">
 <div class="card">
   <h2>Novos</h2>
-  <p class="ajuda">Mesa: pode confirmar direto. Entrega: confirme só depois que o Pix ou o cartão for pago.</p>
+  <p class="ajuda">Mesa: pode confirmar direto. Entrega e retirada: confirme só depois que o Pix ou o cartão for pago.</p>
   <div id="pNovos"></div>
 </div>
 <div class="card">
@@ -201,7 +201,7 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 <div class="card">
   <h2>🛵 Taxa de entrega</h2>
   <p id="txEstado" style="font-weight:700;margin:0 0 4px">Carregando…</p>
-  <small>Uma taxa por pedido, só quando o cliente escolhe Entrega. Mesa não paga.</small>
+  <small>Uma taxa por pedido, só quando o cliente escolhe Entrega. Mesa e retirada não pagam.</small>
   <label for="txValor">Valor da taxa (R$)</label>
   <input id="txValor" inputmode="decimal" value="5,00">
   <div class="grid" style="margin-top:10px">
@@ -473,7 +473,7 @@ function blocoPed(p,acoes){
   d.appendChild(t);
   const dt=new Date(p.t||Date.now());
   const linhas=[
-    p.tipo==='mesa'?'🍽️ MESA · '+p.pessoas+(Number(p.pessoas)===1?' pessoa':' pessoas'):(p.tipo==='entrega'?'🛵 Entrega':''),
+    p.tipo==='mesa'?'🍽️ MESA · '+p.pessoas+(Number(p.pessoas)===1?' pessoa':' pessoas'):(p.tipo==='entrega'?'🛵 Entrega':p.tipo==='retirada'?'🛍️ RETIRADA · cliente vem buscar':''),
     (p.itens||[]).join(' · '),
     'Pagamento: '+(p.pagamento||'—')+(p.troco?' (troco para '+p.troco+')':''),
     p.fone?'Telefone: '+p.fone:'',
@@ -1052,7 +1052,7 @@ setInterval(()=>{if(logado&&document.visibilityState==='visible')confere()},3000
 })();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226143554";
+const APP_V="20261226144055";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"../version.json";
   let aplicando=false;
