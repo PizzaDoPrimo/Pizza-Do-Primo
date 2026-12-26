@@ -836,7 +836,7 @@ async function marcaSabor(id,nome,esgotar){
 }
 // ===== Promoções (config/loja > promos): o cardápio lê e calcula o desconto sozinho =====
 // Preço normal da GRANDE; a pequena é metade. Mantenha igual ao MENU do cardápio.
-const PRECO_G={1:70,2:80,3:70,4:70,5:70,6:70,7:70,8:70,9:80,10:70,11:70,12:80,13:70,14:80};
+const PRECO_G={1:70,2:80,3:70,4:70,5:70,6:70,7:70,8:70,9:80,10:80,11:70,12:80,13:70,14:80};
 const precoNormal=(id,t)=>t==='G'?PRECO_G[id]:PRECO_G[id]/2;
 const nomeSabor=id=>(SABORES.find(s=>s[0]===id)||[0,'?'])[1];
 const pr={tipo:'preco',tam:'G',dur:'hoje',sab:new Set(),dias:new Set()};
@@ -1052,7 +1052,7 @@ setInterval(()=>{if(logado&&document.visibilityState==='visible')confere()},3000
 })();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226144055";
+const APP_V="20261226150551";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"../version.json";
   let aplicando=false;
