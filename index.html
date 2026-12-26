@@ -599,11 +599,13 @@ function atualizaPeds(and){
   if(mudou)salvaPeds();
   pintaPeds();
 }
+// só a entrega espera o Pix cair; mesa e retirada a pizzaria confirma direto
+const pixAntes=p=>p.pag==="Pix"&&p.tipo==="entrega";
 function sitPed(p){
   if(p.s==="confirmado")return ["👨‍🍳 Pedido confirmado! Está sendo preparado."];
   if(p.s==="entregue")return ["✅ Pedido entregue. Bom apetite!"];
   if(p.s==="recusado")return ["❌ Pedido cancelado.","Fale com a gente no WhatsApp para saber o motivo."];
-  return p.pag==="Pix"?["⏳ Pedido enviado! Aguardando o Pix.","Pague no Pix e mande o comprovante no WhatsApp. O pedido é confirmado quando o Pix cair."]
+  return pixAntes(p)?["⏳ Pedido enviado! Aguardando o Pix.","Pague no Pix e mande o comprovante no WhatsApp. O pedido é confirmado quando o Pix cair."]
     :["⏳ Pedido enviado! Aguardando a pizzaria confirmar.","Não precisa mandar de novo. Quando a pizzaria confirmar, aparece aqui."];
 }
 function pintaPeds(){
@@ -614,14 +616,14 @@ function pintaPeds(){
   const tipos={entrega:"🛵 Entrega",retirada:"🛍️ Retirada na pizzaria",mesa:"🍽️ Mesa"};
   $("#pedsBody").innerHTML=(pedEnviado?'<p style="font:800 20px \'Baloo 2\',sans-serif;margin:10px 0 0;color:var(--green)">Seu pedido deu certo! ✅</p>':"")+(meusPeds.length?meusPeds.map(p=>{
     const [st,ex]=sitPed(p),d=new Date(p.t),vivo=p.s==="novo"||p.s==="recusado";
-    const wa="https://wa.me/"+FONE+"?text="+encodeURIComponent(p.s==="novo"&&p.pag==="Pix"
+    const wa="https://wa.me/"+FONE+"?text="+encodeURIComponent(p.s==="novo"&&pixAntes(p)
       ?"Oi! Eu sou "+(p.nome||"cliente")+". Meu pedido já foi enviado e vou pagar no Pix o valor de "+R(p.total)+"."
       :"Oi! Eu sou "+(p.nome||"cliente")+". Quero falar sobre o meu pedido de "+R(p.total)+".");
     return `<article class="pedcard"><b>${d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})} às ${d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})} · ${tipos[p.tipo]||""}</b>
     <div class="pst ${esc(p.s)}">${esc(st)}</div>${ex?`<p>${esc(ex)}</p>`:""}
     <ul>${(p.itens||[]).map(i=>`<li>${esc(i)}</li>`).join("")}</ul>
     <b>Total: ${R(Number(p.total)||0)}</b> · ${esc(p.pag)}
-    ${vivo&&Date.now()-p.t<864e5?`<a class="btn red" style="display:block;text-align:center;text-decoration:none;margin-top:10px" href="${esc(wa)}" target="_blank" rel="noopener">${p.s==="novo"&&p.pag==="Pix"?"Pagar no Pix pelo WhatsApp":"Falar no WhatsApp"}</a>`:""}</article>`}).join("")
+    ${vivo&&Date.now()-p.t<864e5?`<a class="btn red" style="display:block;text-align:center;text-decoration:none;margin-top:10px" href="${esc(wa)}" target="_blank" rel="noopener">${p.s==="novo"&&pixAntes(p)?"Pagar no Pix pelo WhatsApp":"Falar no WhatsApp"}</a>`:""}</article>`}).join("")
     :"<p>Você ainda não fez pedido por este celular. Quando fizer, ele aparece aqui.</p>");
 }
 function abrePeds(enviado){
@@ -855,7 +857,7 @@ ouveChave();
 render();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226161906";
+const APP_V="20261226162418";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"version.json";
   let aplicando=false;

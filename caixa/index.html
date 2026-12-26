@@ -103,7 +103,7 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 <div id="telaPed">
 <div class="card">
   <h2>Novos</h2>
-  <p class="ajuda">Mesa: pode confirmar direto. Entrega e retirada: confirme só depois que o Pix ou o cartão for pago.</p>
+  <p class="ajuda">Mesa e retirada: pode confirmar direto. Entrega: confirme só depois que o Pix ou o cartão for pago.</p>
   <div id="pNovos"></div>
 </div>
 <div class="card">
@@ -551,7 +551,7 @@ async function mudaStatus(p,de,st,extra){
 }
 function rotuloConfirmar(p){
   const f=p.pagamento||'';
-  if(p.tipo==='mesa')return 'Confirmar';
+  if(p.tipo==='mesa'||p.tipo==='retirada')return 'Confirmar';
   if(/pix/i.test(f))return 'Pix recebido · Confirmar';
   if(/cart/i.test(f))return 'Cartão pago · Confirmar';
   return 'Confirmar';
@@ -1060,7 +1060,7 @@ setInterval(()=>{if(logado&&document.visibilityState==='visible')confere()},3000
 })();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226161906";
+const APP_V="20261226162418";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"../version.json";
   let aplicando=false;
