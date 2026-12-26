@@ -106,7 +106,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .chk{display:flex;gap:10px;align-items:center;background:var(--card);border:2px solid var(--green);border-radius:12px;padding:10px 12px;font-weight:800;margin:8px 0}
 .chk input{width:22px;height:22px;accent-color:var(--green)}
 /* ===== Abertura de fim de ano (presente que abre antes do cardápio) ===== */
-.abre{position:fixed;top:0;left:0;right:0;bottom:0;z-index:50;background:var(--red);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,3.5vh,30px);padding:calc(16px + env(safe-area-inset-top,0px)) 18px calc(16px + env(safe-area-inset-bottom,0px));text-align:center;overflow:hidden;cursor:pointer;animation:abreSai .7s ease-in 7s forwards}
+.abre{position:fixed;top:0;left:0;right:0;bottom:0;z-index:50;background:var(--red);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,3.5vh,30px);padding:calc(16px + env(safe-area-inset-top,0px)) 18px calc(16px + env(safe-area-inset-bottom,0px));text-align:center;overflow:hidden;animation:abreSai .7s ease-in 7s forwards}
 .abre[hidden]{display:none}
 .abre.sai{animation:abreSai .6s ease-in forwards}
 @keyframes abreSai{to{opacity:0;transform:translateY(-8%);visibility:hidden}}
@@ -114,7 +114,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .abre h2 span{display:block;animation:abreTxt .6s cubic-bezier(.2,.9,.3,1.2) both}
 .abre h2 .a1{animation-delay:2s}.abre h2 .a2{animation-delay:2.5s;color:#fff;font-size:.66em}
 .abre p{margin:0;font-weight:800;font-size:19px;min-height:1.45em;animation:abreTxt .6s ease-out 3.1s both}
-.abre .btn{font-size:17px;padding:13px 26px;background:var(--yellow);color:#3a3210;animation:abreTxt .6s ease-out 3.6s both}
+.abre .btn{font-size:17px;padding:13px 26px;background:var(--yellow);color:#3a3210;animation:abreBtn .6s ease-out 3.6s both}
+@keyframes abreBtn{from{opacity:0;visibility:hidden;transform:translateY(26px)}}
 @keyframes abreTxt{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
 .abre svg{width:min(68vw,38vh,300px);height:auto;overflow:visible;animation:abreCai .7s cubic-bezier(.3,1.3,.5,1) both}
 @keyframes abreCai{from{transform:translateY(-90vh)}to{transform:none}}
@@ -164,7 +165,8 @@ const soFestas=Date.now()>=ABRE_FESTAS;
   }
   a.hidden=false;
   let foi=false;const fecha=()=>{if(foi)return;foi=true;a.classList.add("sai");setTimeout(()=>{a.hidden=true},650)};
-  a.addEventListener("click",fecha);
+  // tocar na tela não corta a animação: só o botão (que aparece no fim) fecha antes da hora
+  a.querySelector(".btn").addEventListener("click",fecha);
   document.addEventListener("keydown",e=>{if(e.key==="Escape")fecha()});
   setTimeout(fecha,7000);
 })();
@@ -723,7 +725,7 @@ ouveChave();
 render();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226151403";
+const APP_V="20261226151713";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"version.json";
   let aplicando=false;
