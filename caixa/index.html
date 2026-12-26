@@ -199,6 +199,20 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 
 <div id="telaPromos" style="display:none">
 <div class="card">
+  <h2>🛵 Taxa de entrega</h2>
+  <p id="txEstado" style="font-weight:700;margin:0 0 4px">Carregando…</p>
+  <small>Uma taxa por pedido, só quando o cliente escolhe Entrega. Mesa não paga.</small>
+  <label for="txValor">Valor da taxa (R$)</label>
+  <input id="txValor" inputmode="decimal" value="5,00">
+  <div class="grid" style="margin-top:10px">
+    <button data-tx="hoje">Cobrar só hoje</button>
+    <button data-tx="amanha">Hoje e amanhã</button>
+    <button data-tx="sempre">Até eu desligar</button>
+    <button data-tx="nao" class="sec">Não cobrar</button>
+  </div>
+  <p id="txMsg" role="alert" style="color:var(--bad);font-weight:700;margin:10px 0 0"></p>
+</div>
+<div class="card">
   <h2>🎉 Suas promoções</h2>
   <div id="prLista"><small>Carregando…</small></div>
 </div>
@@ -444,7 +458,7 @@ document.querySelectorAll('#abas button').forEach(b=>b.addEventListener('click',
   $('telaSabores').style.display=a==='sabores'?'block':'none';
   $('telaPromos').style.display=a==='promos'?'block':'none';
   if(a==='sabores')pintaSabores();
-  if(a==='promos'){pintaPrSab();pintaPromos()}
+  if(a==='promos'){pintaPrSab();pintaPromos();pintaTaxa()}
   if(a==='clientes')carregaRanking();
   $('cardDia').style.display=(a==='caixa'||a==='fechar')?'block':'none';
   document.querySelectorAll('#abas button').forEach(x=>x.classList.toggle('on',x===b));
@@ -935,6 +949,23 @@ $('prCriar').addEventListener('click',async()=>{
   b.disabled=false;
   if(ok){pr.sab.clear();pr.dias.clear();$('prValor').value='';prPinta();window.scrollTo(0,0)}
 });
+// ===== Taxa de entrega (config/loja > taxaEntrega): o cardápio soma sozinho nos pedidos de entrega =====
+// vale enquanto ninguém mexeu na taxa por aqui; mantenha igual ao do cardápio
+const TAXA_PADRAO={valor:5,ativa:true,ate:Date.parse("2026-12-27T09:00:00Z")};
+function pintaTaxa(){
+  const x=lojaCfg.taxaEntrega||TAXA_PADRAO,v=Number(x.valor),a=Number(x.ate)||0;
+  const on=!!x.ativa&&v>0&&(!a||a>Date.now());
+  $('txEstado').textContent=on?'🟢 Cobrando '+brl(v)+' · '+(!a?'até você desligar':a-Date.now()<=864e5?'só hoje':'até '+diaMes(a-12*36e5)):'⚪ Sem taxa de entrega';
+}
+document.querySelectorAll('[data-tx]').forEach(b=>b.addEventListener('click',async()=>{
+  if(!db||!logado)return;
+  const q=b.dataset.tx,v=num($('txValor').value);
+  $('txMsg').textContent='';
+  if(q!=='nao'&&(v===null||v<=0||v>50)){$('txMsg').textContent='Digite um valor de até R$ 50, com vírgula. Ex.: 5,00';return}
+  const o=q==='nao'?{ativa:false}:{ativa:true,valor:v,ate:q==='hoje'?proximas6h():q==='amanha'?proximas6h()+864e5:0};
+  try{await db.collection('config').doc('loja').set({taxaEntrega:o},{merge:true})}
+  catch(e){$('txMsg').textContent='Não consegui mudar a taxa: '+(e.message||e.code)}
+}));
 function lojaFechada(){return Number(lojaCfg.fechadoAte||0)>Date.now()}
 function pintaChave(){
   const b=$('chaveLoja'),h=horaTO(),antes=h>=6&&h<19;
@@ -948,7 +979,7 @@ function pintaChave(){
 }
 function subscribeLoja(){
   if(unsubLoja)return;
-  unsubLoja=db.collection('config').doc('loja').onSnapshot(s=>{lojaCfg=s.exists?s.data():{fechadoAte:0};pintaChave();if(abaAtual==='sabores')pintaSabores();if(abaAtual==='promos')pintaPromos()},
+  unsubLoja=db.collection('config').doc('loja').onSnapshot(s=>{lojaCfg=s.exists?s.data():{fechadoAte:0};pintaChave();if(abaAtual==='sabores')pintaSabores();if(abaAtual==='promos'){pintaPromos();pintaTaxa()}},
     e=>{$('chaveLoja').textContent='⚠️ Chave da loja indisponível ('+(e.code||'erro')+')'});
 }
 $('chaveLoja').addEventListener('click',async()=>{
@@ -959,7 +990,7 @@ $('chaveLoja').addEventListener('click',async()=>{
     await db.collection('config').doc('loja').set({fechadoAte:fechar?proximas6h():0,por:$('nome').value.trim()||'—',t:Date.now()},{merge:true});
   }catch(e){msg('Não consegui mudar a chave da loja: '+(e.message||e.code))}
 });
-setInterval(()=>{if(logado){pintaChave();if(abaAtual==='sabores')pintaSabores();if(abaAtual==='promos')pintaPromos()}},30000);
+setInterval(()=>{if(logado){pintaChave();if(abaAtual==='sabores')pintaSabores();if(abaAtual==='promos'){pintaPromos();pintaTaxa()}}},30000);
 function subscribePeds(silencioso){
   if(unsubPeds){unsubPeds();unsubPeds=null}
   if(silencioso){vistos=new Set();pedMap={}}
@@ -1021,7 +1052,7 @@ setInterval(()=>{if(logado&&document.visibilityState==='visible')confere()},3000
 })();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261223005351";
+const APP_V="20261226143554";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"../version.json";
   let aplicando=false;

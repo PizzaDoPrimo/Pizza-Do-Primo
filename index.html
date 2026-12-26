@@ -262,7 +262,7 @@ function pintaPromo(){
 }
 let promoAntes="";
 function confereProm(){
-  const a=JSON.stringify(promosAtivas());
+  const a=JSON.stringify([promosAtivas(),taxaAtual()]);
   if(a===promoAntes)return;
   promoAntes=a;render();updateBar();
   if($("#sheet").classList.contains("open"))renderCart();
@@ -319,13 +319,22 @@ function renderCart(){
     <div class="top"><span>${c.label}${c.sem?"":" ("+tamNome(c.tam)+")"}${emPromo(c)?" 🎉":""}</span><span>${R(sub(c))}</span></div>
     
     <span class="q"><button data-i="${i}" data-d="-1" aria-label="Diminuir">−</button>${c.qtd}<button data-i="${i}" data-d="1" aria-label="Aumentar">+</button></span>
-  </div>`).join("")+(bordasGratis()?`<div class="ci"><div class="top"><span>🎉 Borda grátis (${bordasGratis()})</span><span>−${R(descontoBorda())}</span></div></div>`:""):"<p>Seu pedido está vazio.</p>";
+  </div>`).join("")+(bordasGratis()?`<div class="ci"><div class="top"><span>🎉 Borda grátis (${bordasGratis()})</span><span>−${R(descontoBorda())}</span></div></div>`:"")+(taxaPed()?`<div class="ci"><div class="top"><span>🛵 Taxa de entrega</span><span>${R(taxaPed())}</span></div></div>`:""):"<p>Seu pedido está vazio.</p>";
   renderFidCart();
-  $("#total").textContent=R(totalCart());
+  pintaTaxa();
+  $("#total").textContent=R(totalPed());
 }
 
 const totalCart=()=>cart.reduce((s,c)=>s+sub(c),0)-descontoPremio()-descontoBorda();
 let tipoPed="entrega";
+/* ===== Taxa de entrega: uma por pedido, só na entrega (mesa não paga). Mudada no caixa (config/loja > taxaEntrega) =====
+   Enquanto o caixa nunca gravou nada, vale o TAXA_PADRAO (R$ 5 só no dia 26/12/2026). Mantenha igual ao do caixa. */
+const TAXA_PADRAO={valor:5,ativa:true,ate:Date.parse("2026-12-27T09:00:00Z")};
+let taxaCfg=null;
+function taxaAtual(){const x=taxaCfg||TAXA_PADRAO,v=Number(x.valor);return x.ativa&&v>0&&(!x.ate||Number(x.ate)>Date.now())?v:0}
+const taxaPed=()=>tipoPed==="entrega"&&cart.length?taxaAtual():0;
+const totalPed=()=>totalCart()+taxaPed();
+function pintaTaxa(){const b=$('#tipoPed [data-tp="entrega"]');if(b)b.textContent="Entrega"+(taxaAtual()?" (+ "+R(taxaAtual())+")":"")}
 function ajustaTipo(){
   const mesa=tipoPed==="mesa";
   $("#end").hidden=mesa;$("#pessoas").hidden=!mesa;
@@ -361,7 +370,7 @@ function ouveChave(){
     fb().firestore().collection("config").doc("loja").onSnapshot(s=>{
       const d=s.exists?s.data():{};
       fechadoAte=Number(d.fechadoAte||0);
-      const antes=JSON.stringify(esgotados);esgotados=d.esgotados||{};promos=d.promos||{};
+      const antes=JSON.stringify(esgotados);esgotados=d.esgotados||{};promos=d.promos||{};taxaCfg=d.taxaEntrega||null;
       pintaHorario();
       if(JSON.stringify(esgotados)!==antes){render();if($("#sheet").classList.contains("open"))renderCart()}
       confereProm();
@@ -385,7 +394,8 @@ async function enviar(btn){
   const desc=descontoPremio();
   if(usaTam("G"))itens.push("🎁 Pizza grande grátis do Cliente Fidelidade – −"+R(maiorPreco("G")));
   if(usaTam("P"))itens.push("🎁 Pizza pequena grátis do Cliente Fidelidade – −"+R(maiorPreco("P")));
-  const total=totalCart();
+  if(taxaPed())itens.push("🛵 Taxa de entrega – "+R(taxaPed()));
+  const total=totalPed();
   const fone=$("#fone").value.trim().slice(0,30),nome=$("#nome").value.trim().slice(0,80),end=(tipoPed==="mesa"?"":$("#end").value.trim().slice(0,200)),pessoas=parseInt($("#pessoas").value,10),
         pag=$("#pag").value,troco=(pag==="Dinheiro"?$("#troco").value.trim():"").slice(0,40),obs=$("#obs").value.trim().slice(0,300);
   let m="Olá! Quero fazer um pedido:\n\n";
@@ -432,7 +442,7 @@ async function enviar(btn){
 document.addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t)return;
   if(t.closest("#modo")){modo=t.dataset.m;halves=[];document.querySelectorAll("#modo button").forEach(b=>b.setAttribute("aria-pressed",b===t));render()}
-  else if(t.closest("#tipoPed")){tipoPed=t.dataset.tp;document.querySelectorAll("#tipoPed button").forEach(b=>b.setAttribute("aria-pressed",b===t));ajustaTipo();$("#err").hidden=true}
+  else if(t.closest("#tipoPed")){tipoPed=t.dataset.tp;document.querySelectorAll("#tipoPed button").forEach(b=>b.setAttribute("aria-pressed",b===t));ajustaTipo();renderCart();$("#err").hidden=true}
   else if(t.closest("#tam")){tam=t.dataset.t;document.querySelectorAll("#tam button").forEach(b=>b.setAttribute("aria-pressed",b===t));render()}
   else if(t.dataset.b!==undefined){
     const b=BORDAS[+t.dataset.b];addCart(b[0],b[1],true);t.textContent="Adicionado";setTimeout(render,700);
@@ -475,7 +485,7 @@ document.addEventListener("click",e=>{
     }
     if(!$("#pag").value){$("#err").textContent="Escolha a forma de pagamento.";$("#err").hidden=false;$("#pag").focus();return}
     {const antes=$("#total").textContent;renderCart();updateBar();
-     if($("#total").textContent!==antes){$("#err").textContent="O preço mudou porque uma promoção começou ou acabou. Confira o novo total e toque em Enviar de novo.";$("#err").hidden=false;return}}
+     if($("#total").textContent!==antes){$("#err").textContent="O preço mudou (promoção ou taxa de entrega). Confira o novo total e toque em Enviar de novo.";$("#err").hidden=false;return}}
     $("#err").hidden=true;
     enviar(t);
   }
@@ -643,7 +653,7 @@ ouveChave();
 render();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261223005351";
+const APP_V="20261226143554";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"version.json";
   let aplicando=false;

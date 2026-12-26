@@ -3,3 +3,4 @@
 - Antes de CADA commit que mude os apps, rode `./atualizar-versao.sh`: ele grava `version.json` e o `APP_V` nos dois HTML. Os apps checam `version.json` a cada minuto e se recarregam sozinhos quando muda (o cardápio só recarrega com o carrinho vazio).
 - Mudança em `firestore.rules` só vale depois que o dono colar no Firebase Console.
 - Promoções: criadas na aba Promoções do caixa, gravadas em `config/loja` > `promos`; o cardápio calcula o preço na hora. Se mudar preço no `MENU` do cardápio, mude também `PRECO_G` no caixa.
+- Taxa de entrega: mudada na aba Promoções do caixa, gravada em `config/loja` > `taxaEntrega` ({valor, ativa, ate}); sem nada gravado vale `TAXA_PADRAO`, igual nos dois HTML.
