@@ -145,8 +145,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
   <button class="btn" type="button">Ver cardápio</button>
 </div>
 <script>
-/* Abertura de fim de ano. Some sozinha em ABRE_FIM; para estender, mude a data. */
-const ABRE_FIM=Date.parse("2026-12-28T06:00:00-03:00");
+/* Abertura de fim de ano: até ABRE_FESTAS mostra a promoção; depois, só os votos de festas, até ABRE_FIM. */
+const ABRE_FESTAS=Date.parse("2026-12-28T06:00:00-03:00"),ABRE_FIM=Date.parse("2027-01-02T06:00:00-03:00");
+const soFestas=Date.now()>=ABRE_FESTAS;
 (function(){
   const a=document.getElementById("abre");let pula="";
   // recarga feita pelo próprio app (versão nova ou "novo pedido") não repete a abertura
@@ -156,6 +157,11 @@ const ABRE_FIM=Date.parse("2026-12-28T06:00:00-03:00");
   for(let k=0;k<28;k++){const i=document.createElement("i"),g=(k/27-.5)*2;
     i.style.background=c[k%4];i.style.setProperty("--x",(g*46+(k%3-1)*5)+"vw");
     i.style.setProperty("--y",-(18+(k*37%45))+"vh");i.style.setProperty("--r",(k*97%720-360)+"deg");a.appendChild(i)}
+  if(soFestas){
+    a.setAttribute("aria-label","Feliz Natal e um próspero Ano Novo");
+    a.querySelector(".a1").textContent="Feliz Natal";a.querySelector(".a2").textContent="e um próspero Ano Novo";
+    document.getElementById("abreTxt").textContent="São os votos da Pizza do Primo";
+  }
   a.hidden=false;
   let foi=false;const fecha=()=>{if(foi)return;foi=true;a.classList.add("sai");setTimeout(()=>{a.hidden=true},650)};
   a.addEventListener("click",fecha);
@@ -320,6 +326,7 @@ function pintaPromo(){
 }
 // menor preço de pizza grande em promoção, mostrado na abertura de fim de ano
 function pintaAbertura(){
+  if(soFestas)return;
   const v=MENU.filter(p=>!esgotado(p[0])&&preco(p,"G")<precoBase(p,"G")).map(p=>preco(p,"G"));
   if(v.length)$("#abreTxt").textContent="Pizza grande a partir de "+R(Math.min(...v));
 }
@@ -716,7 +723,7 @@ ouveChave();
 render();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226151056";
+const APP_V="20261226151403";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"version.json";
   let aplicando=false;
