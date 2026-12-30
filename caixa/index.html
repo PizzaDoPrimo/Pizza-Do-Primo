@@ -234,6 +234,11 @@ button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
     <label for="prValor">Preço na promoção (R$)</label>
     <input id="prValor" inputmode="decimal" placeholder="Ex.: 60,00">
   </div>
+  <div id="prLimBox" style="display:none">
+    <label for="prLim">Só para os primeiros pedidos do dia (quantos?)</label>
+    <input id="prLim" inputmode="numeric" placeholder="Ex.: 6 · vazio = sem limite">
+    <small>Com limite, cada pedido ganha 1 borda. Deixe o caixa aberto: é ele que conta os pedidos.</small>
+  </div>
   <label>Quando vale</label>
   <div id="prDur" class="grid">
     <button class="ghost on" data-v="hoje">Só hoje</button>
@@ -475,6 +480,7 @@ function blocoPed(p,acoes){
   const linhas=[
     p.tipo==='mesa'?'🍽️ MESA · '+p.pessoas+(Number(p.pessoas)===1?' pessoa':' pessoas'):(p.tipo==='entrega'?'🛵 Entrega':p.tipo==='retirada'?'🛍️ RETIRADA · cliente vem buscar':''),
     (p.itens||[]).join(' · '),
+    vagaTxt(p),
     'Pagamento: '+(p.pagamento||'—')+(p.troco?' (troco para '+p.troco+')':''),
     p.fone?'Telefone: '+p.fone:'',
     p.end?'Endereço: '+p.end:'',
@@ -855,6 +861,7 @@ function prPinta(){
   if(pr.tipo==='preco'&&pr.tam==='T')pr.tam='G';
   [['prTipo','tipo'],['prTam','tam'],['prDur','dur']].forEach(([id,c])=>document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===pr[c])));
   document.querySelector('#prTam [data-v=T]').style.display=pr.tipo==='borda'?'':'none';
+  $('prLimBox').style.display=pr.tipo==='borda'?'':'none';
   $('prPreco').style.display=pr.tipo==='preco'?'':'none';
   $('prDataBox').style.display=pr.dur==='data'?'':'none';
   $('prSemBox').style.display=pr.dur==='semana'?'':'none';
@@ -884,7 +891,7 @@ function pintaPrDias(){
 }
 // ao escolher o começo, o fim vira o mesmo dia (promoção de um dia só) se ainda não fizer sentido
 $('prIni').addEventListener('change',()=>{if($('prIni').value&&(!$('prData').value||$('prData').value<$('prIni').value))$('prData').value=$('prIni').value});
-['prValor','prData','prIni'].forEach(i=>$(i).addEventListener('input',()=>{$('prMsg').textContent=''}));
+['prValor','prData','prIni','prLim'].forEach(i=>$(i).addEventListener('input',()=>{$('prMsg').textContent=''}));
 prGrupo('prTipo','tipo');prGrupo('prTam','tam');prGrupo('prDur','dur');
 const promoAcabou=x=>!!x.ate&&Number(x.ate)<=Date.now();
 const promoLigada=x=>!!x.ativa&&!promoAcabou(x);
@@ -893,7 +900,7 @@ const promoViva=x=>promoLigada(x)&&(!x.ini||Number(x.ini)<=Date.now())&&(!(x.dia
 const diaMes=t=>new Date(t).toLocaleDateString('pt-BR',{timeZone:'America/Araguaina',day:'2-digit',month:'2-digit'});
 function promoTxt(x){
   const t={G:'grande',P:'pequena',T:'grande e pequena'}[x.tam];
-  return x.tipo==='borda'?'Borda grátis · pizza '+t:(x.sabores||[]).map(nomeSabor).join(', ')+' ('+t+') por '+brl(Number(x.valor));
+  return x.tipo==='borda'?'Borda grátis · pizza '+t+(Number(x.limite)>0?' · '+(Number(x.limite)===1?'1º pedido do dia':Number(x.limite)+' primeiros pedidos do dia'):''):(x.sabores||[]).map(nomeSabor).join(', ')+' ('+t+') por '+brl(Number(x.valor));
 }
 function promoFim(x){
   if((x.dias||[]).length)return x.dias.length===7?'todos os dias':x.dias.map(d=>DIA_T[d]).join(', ');
@@ -904,6 +911,32 @@ function promoFim(x){
   // termina às 6h da manhã seguinte ao último dia
   return 'até '+diaMes(Number(x.ate)-12*36e5);
 }
+// ===== Limite de pedidos: conta os pedidos de hoje que levaram a borda grátis e grava em usados/usadosDia =====
+let pedsDiaOk=false;
+const diaPizza=()=>new Date(Date.now()-9*36e5).toISOString().slice(0,10);
+const levouBorda=p=>(p.itens||[]).some(i=>/Promoção borda grátis/i.test(String(i)));
+// pedidos que contam, do primeiro ao último; recusado devolve a vaga
+function pedsPromo(x){
+  const ini=Math.max(Number(x.t)||0,Date.parse(diaPizza()+'T09:00:00Z'));
+  return Object.values(pedMap).filter(p=>p.status!=='recusado'&&N(p.t)>=ini&&levouBorda(p)).sort((a,b)=>N(a.t)-N(b.t));
+}
+const promosLim=()=>Object.entries(lojaCfg.promos||{}).filter(([,x])=>x&&x.tipo==='borda'&&Number(x.limite)>0&&promoViva(x));
+function contaPromos(){
+  if(!db||!logado||!pedsDiaOk)return;
+  const dia=diaPizza();
+  promosLim().forEach(([id,x])=>{
+    const n=pedsPromo(x).length;
+    if((x.usadosDia===dia?N(x.usados):0)!==n)gravaPromo(id,{usados:n,usadosDia:dia});
+  });
+}
+function vagaTxt(p){
+  if(!levouBorda(p)||p.status==='recusado')return '';
+  for(const [,x] of promosLim()){
+    const i=pedsPromo(x).findIndex(q=>q.id===p.id)+1,l=Number(x.limite);
+    if(i)return i<=l?'🎉 Borda grátis: '+i+' de '+l:'⚠️ Borda grátis passou do limite ('+i+'º pedido, limite '+l+'). Pediu junto com outro; você decide.';
+  }
+  return '';
+}
 function pintaPromos(){
   const box=$('prLista');box.textContent='';
   const ps=Object.entries(lojaCfg.promos||{}).filter(e=>e[1]).sort((a,b)=>(promoViva(b[1])-promoViva(a[1]))||(b[1].t||0)-(a[1].t||0));
@@ -912,7 +945,7 @@ function pintaPromos(){
     const viva=promoViva(x),ligada=promoLigada(x),acabou=promoAcabou(x);
     const d=document.createElement('div');d.className='ped';
     const t=document.createElement('div');t.style.fontWeight='700';t.textContent=promoTxt(x);
-    const s=document.createElement('small');s.textContent=(viva?'🟢 No cardápio · ':ligada?'🕒 Programada · ':'⚪ Desligada · ')+promoFim(x);
+    const s=document.createElement('small');s.textContent=(viva?'🟢 No cardápio · ':ligada?'🕒 Programada · ':'⚪ Desligada · ')+promoFim(x)+(Number(x.limite)>0&&viva?' · já saíram '+pedsPromo(x).length+' de '+x.limite:'');
     const r=document.createElement('div');r.className='row';
     const b1=document.createElement('button');b1.textContent=ligada?'Desligar':acabou?'Ligar só hoje':'Ligar';if(ligada)b1.className='sec';
     b1.addEventListener('click',()=>gravaPromo(id,ligada?{ativa:false}:acabou?{ativa:true,ini:0,ate:proximas6h()}:{ativa:true}));
@@ -937,6 +970,11 @@ $('prCriar').addEventListener('click',async()=>{
     if(caro)return erro('O preço precisa ser menor que o normal: '+nomeSabor(caro)+' custa '+brl(precoNormal(caro,pr.tam))+'.');
     o.sabores=ids;o.valor=v;
   }
+  if(pr.tipo==='borda'&&$('prLim').value.trim()){
+    const l=$('prLim').value.trim();
+    if(!/^\d{1,3}$/.test(l)||Number(l)<1)return erro('No limite, digite só o número de pedidos. Ex.: 6');
+    o.limite=Number(l);
+  }
   if(pr.dur==='hoje')o.ate=proximas6h();
   if(pr.dur==='data'){
     if(!$('prIni').value)return erro('Escolha o dia em que a promoção começa.');
@@ -955,7 +993,7 @@ $('prCriar').addEventListener('click',async()=>{
   const b=$('prCriar');b.disabled=true;
   const ok=await gravaPromo('p'+o.t,o);
   b.disabled=false;
-  if(ok){pr.sab.clear();pr.dias.clear();$('prValor').value='';prPinta();window.scrollTo(0,0)}
+  if(ok){pr.sab.clear();pr.dias.clear();$('prValor').value='';$('prLim').value='';prPinta();window.scrollTo(0,0)}
 });
 // ===== Taxa de entrega (config/loja > taxaEntrega): o cardápio soma sozinho nos pedidos de entrega =====
 // vale enquanto ninguém mexeu na taxa por aqui; mantenha igual ao do cardápio
@@ -987,7 +1025,7 @@ function pintaChave(){
 }
 function subscribeLoja(){
   if(unsubLoja)return;
-  unsubLoja=db.collection('config').doc('loja').onSnapshot(s=>{lojaCfg=s.exists?s.data():{fechadoAte:0};pintaChave();if(abaAtual==='sabores')pintaSabores();if(abaAtual==='promos'){pintaPromos();pintaTaxa()}},
+  unsubLoja=db.collection('config').doc('loja').onSnapshot(s=>{const pa=JSON.stringify(lojaCfg.promos||0);lojaCfg=s.exists?s.data():{fechadoAte:0};pintaChave();contaPromos();if(JSON.stringify(lojaCfg.promos||0)!==pa)renderPeds();if(abaAtual==='sabores')pintaSabores();if(abaAtual==='promos'){pintaPromos();pintaTaxa()}},
     e=>{$('chaveLoja').textContent='⚠️ Chave da loja indisponível ('+(e.code||'erro')+')'});
 }
 $('chaveLoja').addEventListener('click',async()=>{
@@ -1002,10 +1040,11 @@ setInterval(()=>{if(logado){pintaChave();if(abaAtual==='sabores')pintaSabores();
 function subscribePeds(silencioso){
   if(unsubPeds){unsubPeds();unsubPeds=null}
   if(silencioso){vistos=new Set();pedMap={}}
+  pedsDiaOk=false;
   let a1=!!silencioso,a2=!!silencioso;
   const er=e=>{conex('rec');msg('Erro ao carregar pedidos: '+(e.message||e.code))};
   const ok=s=>{conex(s.metadata&&s.metadata.fromCache?'rec':'ok')};
-  const u1=db.collection('pedidos_publicos').where('t','>=',inicioDia()).onSnapshot(s=>{ok(s);aplicaPeds(s,a1);a1=false},er);
+  const u1=db.collection('pedidos_publicos').where('t','>=',inicioDia()).onSnapshot(s=>{ok(s);aplicaPeds(s,a1);a1=false;pedsDiaOk=!(s.metadata&&s.metadata.fromCache);contaPromos()},er);
   const u2=db.collection('pedidos_publicos').where('status','in',['novo','confirmado']).onSnapshot(s=>{
     ok(s);
     s.docChanges().forEach(ch=>{
@@ -1060,7 +1099,7 @@ setInterval(()=>{if(logado&&document.visibilityState==='visible')confere()},3000
 })();
 
 /* ===== Atualização automática: quando sai versão nova, o app recarrega sozinho ===== */
-const APP_V="20261226163150";
+const APP_V="20261230222552";
 (function(){
   const base=location.pathname.replace(/[^/]*$/,"")+"../version.json";
   let aplicando=false;
